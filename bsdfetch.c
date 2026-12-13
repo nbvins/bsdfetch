@@ -98,6 +98,19 @@ static void getsysctlbyname(const char *name, void *op, size_t osz) {
 		errx(1, "unexpected size returned by sysctlbyname(%s)", name);
 }
 
+/**
+ * Retrieve a sysctl value by MIB.
+ */
+static void getsysctl(const int *mib, u_int miblen, void *op, size_t osz) {
+    size_t sz = osz;
+
+    if (sysctl(mib, miblen, op, &sz, NULL, 0) == -1)
+        err(1, "sysctl()");
+
+    if (sz != osz)
+        errx(1, "unexpected size returned by sysctl()");
+}
+
 static void get_shell(void) {
 	struct passwd* pw;
 	char* sh, *p;
@@ -127,9 +140,13 @@ static void get_user(void) {
 static void get_cpu(void) {
 	long ncpu, nmax;
 	size_t sz;
-
+#if !defined(__OpenBSD__)
 	if ((ncpu = sysconf(_SC_NPROCESSORS_ONLN)) == -1)
 		err(1, "sysconf(_SC_NPROCESSORS_ONLN) failed");
+#else
+	int mib[2] = { CTL_HW, HW_NCPUONLINE };
+	getsysctl(mib, 2, &ncpu, sizeof ncpu);
+#endif
 	if ((nmax = sysconf(_SC_NPROCESSORS_CONF)) == -1)
 		err(1, "sysconf(_SC_NPROCESSORS_CONF) failed");
 
@@ -318,12 +335,8 @@ static void get_memory(void) {
 	struct uvmexp vm;
 	int mib[] = { CTL_VM, VM_UVMEXP };
 	#endif
-	size_t sz = sizeof vm;
 
-	if (sysctl(mib, 2, &vm, &sz, NULL, 0) == -1)
-		err(1, "sysctl(UVMEXP) failed");
-	if (sz != sizeof vm)
-		errx(1, "unexpected size returned by sysctl(UVMEXP)");
+	getsysctl(mib, 2, &vm, sizeof vm);
 
 	if (vm.npages < 0 || vm.active < 0 ||
 	    vm.inactive < 0 || vm.wired < 0)
