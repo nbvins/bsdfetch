@@ -30,8 +30,12 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <limits.h>
+#if defined(__NetBSD__) || defined(__OpenBSD__)
+#include <uvm/uvm_extern.h>
+#endif
 
-#define VERSION	"1.1.1"
+#define VERSION	"1.1.3"
 #define RED	"\033[1;31m"	/* Bright red */
 #define GREEN "\033[1;32m"	/* Bright green */
 #define CEND "\033[0m"		/* Reset color */
@@ -66,6 +70,19 @@ static void sqz(char* s) {
 			memmove(p + 1, p + n, strlen(p + n) + 1);
 		}
 	}
+}
+
+/**
+ * Retrieve a sysctl value by name.
+ */
+static void getsysctlbyname(const char *name, void *op, size_t osz) {
+	size_t sz = osz;
+
+	if (sysctlbyname(name, op, &sz, NULL, 0) == -1)
+		err(1, "sysctlbyname(%s)", name);
+
+	if (sz != osz)
+		errx(1, "unexpected size returned by sysctlbyname(%s)", name);
 }
 
 static void get_shell(void) {
@@ -104,14 +121,19 @@ static void get_cpu(void) {
 		err(1, "sysconf(_SC_NPROCESSORS_CONF) failed");
 
 	sz = sizeof buf;
-	if (sysctlbyname("machdep.cpu_brand", buf, &sz, NULL, 0) == -1)
+	if (sysctlbyname("machdep.cpu_brand", buf, &sz, NULL, 0) == -1) {
+		sz = sizeof buf;
 		if (sysctlbyname("hw.model", buf, &sz, NULL, 0) == -1)
 			err(1, "error getting CPU info.");
+	}
+
+	if (sz >= sizeof buf)
+   		 errx(1, "CPU brand string too large");
 
 	buf[sz] = '\0';
 	sqz(buf);	/* NetBSD needs this */
 	cpr("CPU", RED, buf);
-	cpr("Cores", RED, "%d of %d processors online", ncpu, nmax);
+	cpr("Cores", RED, "%ld of %ld processors online", ncpu, nmax);
 
 #if defined(__FreeBSD__) || defined(__MidnightBSD__) || defined(__DragonFly__)
 #define CELSIUS	273.15
@@ -143,7 +165,7 @@ static void get_cpu(void) {
 	sz = sizeof sensors;
 	if (sysctl(mib, 5, &sensors, &sz, NULL, 0) == -1)
 		return;
-	cpr("CPU Temp", RED, "%d °C", (int)((float)(sensors.value - 273150000) / 1E6));
+	cpr("CPU Temp", RED, "%.1f °C", (double)(sensors.value - 273150000LL) / 1E6));
 
 #elif defined(__NetBSD__)
 	const char* const cmd = "/usr/sbin/envstat |"
@@ -213,10 +235,8 @@ static void get_packages(void) {
 static void get_uptime(void) {
 	long up, days, hours, mins;
 	struct timeval t;
-	size_t tsz = sizeof t;
 
-	if (sysctlbyname("kern.boottime", &t, &tsz, NULL, 0) == -1)
-		err(1, "failed to get kern.boottime");
+	getsysctlbyname("kern.boottime", &t, sizeof t);
 
 	up = (long)(time(NULL) - t.tv_sec + 30);
 	days = up / 86400;
@@ -229,35 +249,121 @@ static void get_uptime(void) {
 }
 
 static void get_memory(void) {
-	unsigned long long ramsz;
-	long pagesz, npages;
+	unsigned long long total, used, pagesize;
+	long pagesz;
 
 	if ((pagesz = sysconf(_SC_PAGESIZE)) == -1)
-		err(1, "error getting system page-size");
-	if ((npages = sysconf(_SC_PHYS_PAGES)) == -1)
-		err(1, "error getting no. of system pages");
+		err(1, "sysconf(_SC_PAGESIZE) failed");
+	if (pagesz <= 0)
+		errx(1, "invalid system page-size");
 
-	ramsz = (unsigned long long)(pagesz * npages) / (1024*1024);
-	cpr("RAM", RED, "%llu MB", ramsz);
+	pagesize = (unsigned long long)pagesz;
+
+#if defined(__FreeBSD__) || defined(__DragonFly__) || defined(__MidnightBSD__)
+	unsigned long long freecount, inactivecount;
+	unsigned long long freepages, freebytes;
+	long bufspace, pagecount;
+
+	getsysctlbyname("hw.physmem", &physmem, sizeof physmem);
+	total = physmem;
+
+	getsysctlbyname("vm.stats.vm.v_free_count", &pagecount, sizeof pagecount);
+	if (pagecount < 0)
+		errx(1, "negative free page counter");
+	freecount = (unsigned long long)pagecount;
+	
+	getsysctlbyname("vm.stats.vm.v_inactive_count", &pagecount, sizeof pagecount);
+	if (pagecount < 0)
+		errx(1, "negative inactive page counter");
+	inactivecount = (unsigned long long)pagecount;
+
+	getsysctlbyname("vfs.bufspace", &bufspace, sizeof bufspace);
+	if (bufspace < 0)
+		errx(1, "negative buffer space");
+
+	if (freecount > ULLONG_MAX - inactivecount)
+		errx(1, "free page counter overflow");
+
+	freepages = freecount + inactivecount;
+
+	if (freepages > ULLONG_MAX / pagesize)
+		errx(1, "free memory calculation overflow");
+
+	freebytes = freepages * pagesize;
+
+	if (freebytes > total || (unsigned long long)bufspace > total - freebytes)
+		errx(1, "free memory exceeds physical memory");
+
+	used = total - freebytes - (unsigned long long)bufspace;
+
+#elif defined(__NetBSD__) || defined(__OpenBSD__)
+	unsigned long long usedpages, inactivepages, physpages;
+	#ifdef __NetBSD__
+	struct uvmexp_sysctl vm;
+	int mib[] = { CTL_VM, VM_UVMEXP2 };
+	#else
+	struct uvmexp vm;
+	int mib[] = { CTL_VM, VM_UVMEXP };
+	#endif
+	size_t sz = sizeof vm;
+
+	if (sysctl(mib, 2, &vm, &sz, NULL, 0) == -1)
+		err(1, "sysctl(UVMEXP) failed");
+	if (sz != sizeof vm)
+		errx(1, "unexpected size returned by sysctl(UVMEXP)");
+
+	if (vm.npages < 0 || vm.active < 0 ||
+	    vm.inactive < 0 || vm.wired < 0)
+		errx(1, "negative memory page counter");
+
+	usedpages = (unsigned long long)vm.active;
+	physpages = (unsigned long long)vm.npages;
+	inactivepages = (unsigned long long)vm.inactive;
+
+	if (usedpages > ULLONG_MAX - inactivepages)
+		errx(1, "used page counter overflow");
+
+	usedpages += inactivepages;
+
+	if (usedpages > ULLONG_MAX - (unsigned long long)vm.wired)
+		errx(1, "used page counter overflow");
+
+	usedpages += (unsigned long long)vm.wired;
+
+	if (usedpages > physpages)
+ 		errx(1, "used memory exceeds physical memory");
+
+	if (physpages > ULLONG_MAX / pagesize ||
+	    usedpages > ULLONG_MAX / pagesize)
+		errx(1, "memory calculation overflow");
+
+	total = (unsigned long long)vm.npages * pagesize;
+	used = usedpages * pagesize;
+
+#else
+	#error Unsupported BSD variant
+#endif
+
+	cpr("RAM", RED, "%llu MB / %llu MB",
+	    used / (1024ULL * 1024ULL),
+	    total / (1024ULL * 1024ULL));
 }
 
 static void get_hostname(void) {
 	if (gethostname(buf, sizeof buf) == -1)
 		err(1, "gethostname() failed");
+	buf[sizeof buf - 1] = '\0';
+
 	cpr("Host", RED, "%s", buf);
 }
 
 static void get_sysinfo(void) {
 	struct utsname un;
-	char* p;
 
 	if (uname(&un))
 		err(1, "uname() failed");
 	cpr("OS", RED, un.sysname);
 	cpr("Release", RED, un.release);
-	if ((p = strchr(un.version, ':')) != NULL)
-		*p = '\0';	/* NetBSD: lop-off build-strings */
-	cpr("Version", RED, un.version);
 	cpr("Arch", RED, "%s", un.machine);
 }
 
