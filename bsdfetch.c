@@ -36,9 +36,22 @@
 #endif
 
 #define VERSION	"1.1.3"
-#define RED	"\033[1;31m"	/* Bright red */
-#define GREEN "\033[1;32m"	/* Bright green */
-#define CEND "\033[0m"		/* Reset color */
+#define RED	"\033[1;31m"		/* Bright red */
+#define BLUE	"\033[1;34m"		/* Bright blue */
+#define ORANGE	"\033[38;5;208m"	/* Orange */
+#define YELLOW	"\033[1;33m"		/* Bright yellow */
+#define GREEN	"\033[1;32m"		/* Bright green */
+#define CEND	"\033[0m"		/* Reset color */
+
+#if defined(__NetBSD__)
+#define OS_COLOR ORANGE
+#elif defined(__OpenBSD__)
+#define OS_COLOR YELLOW
+#elif defined(__DragonFly__)
+#define OS_COLOR GREEN
+#else
+#define OS_COLOR RED
+#endif
 
 static char buf[BUFSIZ];	/* buffer large enough for everything */
 static int color_flag;		/* 1 => color; 0 => no color in labels */
@@ -96,7 +109,7 @@ static void get_shell(void) {
 	}
 	if ((p = strrchr(sh, '/')) != NULL && *(p+1) != '\0')
 		sh = ++p;
-	cpr("Shell", RED, sh);
+	cpr("Shell", OS_COLOR, sh);
 }
 
 static void get_user(void) {
@@ -108,7 +121,7 @@ static void get_user(void) {
 			err(1, "getpwuid() failed");
 		p = pw->pw_name;
 	}
-	cpr("User", RED, p);
+	cpr("User", OS_COLOR, p);
 }
 
 static void get_cpu(void) {
@@ -132,8 +145,8 @@ static void get_cpu(void) {
 
 	buf[sz] = '\0';
 	sqz(buf);	/* NetBSD needs this */
-	cpr("CPU", RED, buf);
-	cpr("Cores", RED, "%ld of %ld processors online", ncpu, nmax);
+	cpr("CPU", OS_COLOR, buf);
+	cpr("Cores", OS_COLOR, "%ld of %ld processors online", ncpu, nmax);
 
 #if defined(__FreeBSD__) || defined(__MidnightBSD__) || defined(__DragonFly__)
 #define CELSIUS	273.15
@@ -149,7 +162,7 @@ static void get_cpu(void) {
 		else
 			printf(" -> ");
 		snprintf(buf, sizeof buf, "Core [%d]", i + 1);
-		cpr(buf, RED, "%.1f °C", (temp * 0.1) - CELSIUS);
+		cpr(buf, OS_COLOR, "%.1f °C", (temp * 0.1) - CELSIUS);
 	}
 
 #elif defined(__OpenBSD__)
@@ -165,7 +178,7 @@ static void get_cpu(void) {
 	sz = sizeof sensors;
 	if (sysctl(mib, 5, &sensors, &sz, NULL, 0) == -1)
 		return;
-	cpr("CPU Temp", RED, "%.1f °C", (double)(sensors.value - 273150000LL) / 1E6));
+	cpr("CPU Temp", OS_COLOR, "%.1f °C", (double)(sensors.value - 273150000LL) / 1E6));
 
 #elif defined(__NetBSD__)
 	const char* const cmd = "/usr/sbin/envstat |"
@@ -181,11 +194,11 @@ static void get_cpu(void) {
 		if (sscanf(buf, "%f", &temp) != 1)
 			break;
 		if (color_flag)
-			printf(GREEN " -> " CEND);
+			printf(BLUE " -> " CEND);
 		else
 			printf(" -> ");
 		snprintf(buf, sizeof buf, "Core [%d]", ++i);
-		cpr(buf, RED, "%.1f °C", temp);
+		cpr(buf, OS_COLOR, "%.1f °C", temp);
 	}
 
 	if (pclose(f) != 0)
@@ -198,7 +211,7 @@ static void get_loadavg(void) {
 
 	if (getloadavg(lavg, 3) != 3)
 		err(1, "getloadavg() failed");
-	cpr("Loadavg", RED, "%.2lf %.2lf %.2lf", lavg[0], lavg[1], lavg[2]);
+	cpr("Loadavg", OS_COLOR, "%.2lf %.2lf %.2lf", lavg[0], lavg[1], lavg[2]);
 }
 
 static void get_packages(void) {
@@ -229,7 +242,7 @@ static void get_packages(void) {
 	if (pclose(f) != 0)
 		err(1, "pclose(%s) failed", cmd);
 
-	cpr("Packages", RED, "%zu", npkg);
+	cpr("Packages", OS_COLOR, "%zu", npkg);
 }
 
 static void get_uptime(void) {
@@ -245,7 +258,7 @@ static void get_uptime(void) {
 	up %= 3600;
 	mins = up / 60;
 
-	cpr("Uptime", RED, "%dd %dh %dm", days, hours, mins);
+	cpr("Uptime", OS_COLOR, "%dd %dh %dm", days, hours, mins);
 }
 
 static void get_memory(void) {
@@ -344,7 +357,7 @@ static void get_memory(void) {
 	#error Unsupported BSD variant
 #endif
 
-	cpr("RAM", RED, "%llu MB / %llu MB",
+	cpr("RAM", OS_COLOR, "%llu MB / %llu MB",
 	    used / (1024ULL * 1024ULL),
 	    total / (1024ULL * 1024ULL));
 }
@@ -354,7 +367,7 @@ static void get_hostname(void) {
 		err(1, "gethostname() failed");
 	buf[sizeof buf - 1] = '\0';
 
-	cpr("Host", RED, "%s", buf);
+	cpr("Host", OS_COLOR, "%s", buf);
 }
 
 static void get_sysinfo(void) {
@@ -362,9 +375,9 @@ static void get_sysinfo(void) {
 
 	if (uname(&un))
 		err(1, "uname() failed");
-	cpr("OS", RED, un.sysname);
-	cpr("Release", RED, un.release);
-	cpr("Arch", RED, "%s", un.machine);
+	cpr("OS", OS_COLOR, un.sysname);
+	cpr("Release", OS_COLOR, un.release);
+	cpr("Arch", OS_COLOR, "%s", un.machine);
 }
 
 _Noreturn static void version(void) {
