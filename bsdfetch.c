@@ -35,6 +35,12 @@
 #include <uvm/uvm_extern.h>
 #endif
 
+#ifdef __OpenBSD__
+#define CPU_ONLINE_FMT "%d of %ld processors online"
+#else
+#define CPU_ONLINE_FMT "%ld of %ld processors online"
+#endif
+
 #define VERSION	"1.1.3"
 #define RED	"\033[1;31m"		/* Bright red */
 #define BLUE	"\033[1;34m"		/* Bright blue */
@@ -105,10 +111,11 @@ static void getsysctl(const int *mib, u_int miblen, void *op, size_t osz) {
     size_t sz = osz;
 
     if (sysctl(mib, miblen, op, &sz, NULL, 0) == -1)
-        err(1, "sysctl()");
+        err(1, "sysctl() failed at line %d", __LINE__);
 
     if (sz != osz)
-        errx(1, "unexpected size returned by sysctl()");
+	errx(1, "unexpected size returned by sysctl(): "
+	    "expected %zu bytes, got %zu bytes", osz, sz);
 }
 
 static void get_shell(void) {
@@ -138,14 +145,16 @@ static void get_user(void) {
 }
 
 static void get_cpu(void) {
-	long ncpu, nmax;
+	long nmax;
 	size_t sz;
-#if !defined(__OpenBSD__)
+#ifndef __OpenBSD__
+	long ncpu;
 	if ((ncpu = sysconf(_SC_NPROCESSORS_ONLN)) == -1)
 		err(1, "sysconf(_SC_NPROCESSORS_ONLN) failed");
 #else
-	int mib[2] = { CTL_HW, HW_NCPUONLINE };
-	getsysctl(mib, 2, &ncpu, sizeof ncpu);
+	int ncpu;
+	int mb[2] = { CTL_HW, HW_NCPUONLINE };
+	getsysctl(mb, 2, &ncpu, sizeof ncpu);
 #endif
 	if ((nmax = sysconf(_SC_NPROCESSORS_CONF)) == -1)
 		err(1, "sysconf(_SC_NPROCESSORS_CONF) failed");
@@ -163,7 +172,7 @@ static void get_cpu(void) {
 	buf[sz] = '\0';
 	sqz(buf);	/* NetBSD needs this */
 	cpr("CPU", OS_COLOR, buf);
-	cpr("Cores", OS_COLOR, "%ld of %ld processors online", ncpu, nmax);
+	cpr("Cores", OS_COLOR, CPU_ONLINE_FMT, ncpu, nmax);
 
 #if defined(__FreeBSD__) || defined(__MidnightBSD__) || defined(__DragonFly__)
 #define CELSIUS	273.15
@@ -195,7 +204,8 @@ static void get_cpu(void) {
 	sz = sizeof sensors;
 	if (sysctl(mib, 5, &sensors, &sz, NULL, 0) == -1)
 		return;
-	cpr("CPU Temp", OS_COLOR, "%.1f °C", (double)(sensors.value - 273150000LL) / 1E6));
+	cpr("CPU Temp", OS_COLOR, "%.1f °C",
+	    (double)(sensors.value - 273150000LL) / 1E6);
 
 #elif defined(__NetBSD__)
 	const char* const cmd = "/usr/sbin/envstat |"

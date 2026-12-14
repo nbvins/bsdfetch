@@ -1,6 +1,4 @@
 
-# vim:ts=8
-
 CC	?= cc
 CFLAGS	?= -O2
 CFLAGS	+= -Wall -Wextra
