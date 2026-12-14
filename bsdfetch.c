@@ -300,26 +300,26 @@ static void get_memory(void) {
 	pagesize = (unsigned long long)pagesz;
 
 #if defined(__FreeBSD__) || defined(__DragonFly__) || defined(__MidnightBSD__)
-	unsigned long long freecount, inactivecount;
-	unsigned long long freepages, freebytes;
-	long bufspace, pagecount;
+	unsigned long long freepages, freebytes, bufspace;
+	u_int pagecount, freecount, inactivecount;
+	u_long physmem;
+        long buf;
 
 	getsysctlbyname("hw.physmem", &physmem, sizeof physmem);
 	total = physmem;
 
-	getsysctlbyname("vm.stats.vm.v_free_count", &pagecount, sizeof pagecount);
-	if (pagecount < 0)
-		errx(1, "negative free page counter");
+	getsysctlbyname("vm.stats.vm.v_free_count",
+		&pagecount, sizeof pagecount);
 	freecount = (unsigned long long)pagecount;
-	
-	getsysctlbyname("vm.stats.vm.v_inactive_count", &pagecount, sizeof pagecount);
-	if (pagecount < 0)
-		errx(1, "negative inactive page counter");
+
+	getsysctlbyname("vm.stats.vm.v_inactive_count",
+		&pagecount, sizeof pagecount);
 	inactivecount = (unsigned long long)pagecount;
 
-	getsysctlbyname("vfs.bufspace", &bufspace, sizeof bufspace);
-	if (bufspace < 0)
+	getsysctlbyname("vfs.bufspace", &buf, sizeof buf);
+	if (buf < 0)
 		errx(1, "negative buffer space");
+	bufspace = (unsigned long long)buf;
 
 	if (freecount > ULLONG_MAX - inactivecount)
 		errx(1, "free page counter overflow");
