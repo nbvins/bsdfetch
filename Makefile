@@ -1,28 +1,40 @@
-CC?=	clang
-CFLAGS=	-O2 -fomit-frame-pointer -pipe
-.if ${CC} == "clang"
-CFLAGS+=	-Weverything
-.else
-CFLAGS+=	-Wall -Wconversion -Wshadow -Wextra -Wpedantic
+
+# vim:ts=8
+
+CC	?= cc
+CFLAGS	?= -O2
+CFLAGS	+= -Wall -Wextra
+PREFIX	?= /usr/local
+BINDIR	?= $(PREFIX)/bin
+
+INSTALL_PROGRAM?= install -m 755
+
+PROG 	= bsdfetch
+SRCS 	= bsdfetch.c
+
+OS 	!= uname -s
+.if $(OS) == "OpenBSD"
+SRCS	+= sysctlbyname.c
 .endif
-DFLAGS=	-g -ggdb
-EXE=	bsdfetch
-DBG=	${EXE}.debug
 
-SRC=	bsdfetch.c
-OS != uname -s
-.if ${OS} == "OpenBSD"
-SRC+=	sysctlbyname.c
-.endif
+OBJS    = $(SRCS:.c=.o)
 
-${EXE}: ${SRC}
-	${CC} ${CFLAGS} -s -o $@ $>
+all: $(PROG)
 
-${DBG}: ${SRC}
-	${CC} ${DFLAGS} -o $@ $>
+$(PROG): $(OBJS)
+	$(CC) -o $@ $(OBJS)
 
-all: ${EXE} ${DBG}
+.c.o:
+	$(CC) $(CFLAGS) -c $< -o $@
 
-.PHONY: clean
+install: all
+	mkdir -p $(DESTDIR)$(BINDIR)
+	$(INSTALL_PROGRAM) $(PROG) $(DESTDIR)$(BINDIR)/$(PROG)
+
+uninstall:
+	rm -f $(DESTDIR)$(BINDIR)/$(PROG)
+
 clean:
-	rm -f ${EXE} ${DBG}
+	rm -f $(PROG) $(PROG).core $(OBJS)
+
+.PHONY: all install uninstall clean
