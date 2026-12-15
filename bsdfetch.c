@@ -254,9 +254,9 @@ get_cpu(void)
 		err(1, "sysconf(_SC_NPROCESSORS_ONLN)");
 #else
 	int ncpu;
-	int mib[] = { CTL_HW, HW_NCPUONLINE };
+	int c_mib[] = { CTL_HW, HW_NCPUONLINE };
 
-	getsysctl(mib, 2, &ncpu, sizeof(ncpu));
+	getsysctl(c_mib, 2, &ncpu, sizeof(ncpu));
 #endif
 
 	nmax = sysconf(_SC_NPROCESSORS_CONF);
