@@ -1,0 +1,64 @@
+.Dd December 15, 2026
+.Dt BSDFETCH 1
+.Os
+.Sh NAME
+.Nm bsdfetch
+.Nd display system information
+.Sh SYNOPSIS
+.Nm
+.Op Fl hnv
+.Op Fl p Ar sections
+.Op Fl c Ar color
+.Sh DESCRIPTION
+.Nm
+displays information about the running system, including the *BSD
+version, hostname, current user, shell, installed packages, uptime,
+memory usage, load averages, and CPU information.
+.Pp
+By default, all sections are displayed.
+.Sh OPTIONS
+The following options are available:
+.Bl -tag -width indent
+.It Fl c Ar color
+Set the color used for output labels.
+.Ar Accepted label colors are
+.Cm red ,
+.Cm blue ,
+.Cm orange ,
+.Cm yellow ,
+.Cm green ,
+or
+.Cm purple .
+.It Fl h
+Display usage information and exit.
+.It Fl n
+Disable colored output.
+.It Fl p Ar sections
+Display only the specified comma-separated sections.
+.Ar sections
+may contain
+.Cm sysinfo ,
+.Cm user ,
+.Cm packages ,
+.Cm uptime ,
+.Cm memory ,
+.Cm loadavg ,
+and
+.Cm cpu .
+.It Fl v
+Display version and build information, then exit.
+.El
+.Sh ENVIRONMENT
+The following environment variables affect the execution of
+.Nm :
+.Bl -tag -width Ev
+.It Ev SHELL
+Login shell used to determine the current user's shell.
+.It Ev USER
+Username used to determine the current user.
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Sh SEE ALSO
+.Xr uname 1 ,
+.Xr sysctl 8
