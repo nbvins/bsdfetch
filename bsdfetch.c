@@ -17,6 +17,7 @@
 #include <sys/sysctl.h>
 #include <sys/utsname.h>
 #ifdef __OpenBSD__
+#include <errno.h>
 #include <sys/time.h>
 #include <sys/sensors.h>
 #include "sysctlbyname.h"
@@ -33,6 +34,12 @@
 #include <limits.h>
 #if defined(__NetBSD__) || defined(__OpenBSD__)
 #include <uvm/uvm_extern.h>
+#endif
+
+#if defined(__GNUC__) || defined(__clang__)
+    #define MAYBE_UNUSED __attribute__((unused))
+#else
+    #define MAYBE_UNUSED
 #endif
 
 #ifdef __OpenBSD__
@@ -94,7 +101,8 @@ static void sqz(char* s) {
 /**
  * Retrieve a sysctl value by name.
  */
-static void getsysctlbyname(const char *name, void *op, size_t osz) {
+MAYBE_UNUSED static void getsysctlbyname(const char *name, void *op, 
+		size_t osz) {
 	size_t sz = osz;
 
 	if (sysctlbyname(name, op, &sz, NULL, 0) == -1)
@@ -107,7 +115,8 @@ static void getsysctlbyname(const char *name, void *op, size_t osz) {
 /**
  * Retrieve a sysctl value by MIB.
  */
-static void getsysctl(const int *mib, u_int miblen, void *op, size_t osz) {
+MAYBE_UNUSED static void getsysctl(const int *mib,
+		u_int miblen, void *op, size_t osz) {
     size_t sz = osz;
 
     if (sysctl(mib, miblen, op, &sz, NULL, 0) == -1)
@@ -177,35 +186,63 @@ static void get_cpu(void) {
 #if defined(__FreeBSD__) || defined(__MidnightBSD__) || defined(__DragonFly__)
 #define CELSIUS	273.15
 	for (int i = 0; i < (int)ncpu; i++) {
-		int temp = 0;
+		int temp;
 
 		sz = sizeof temp;
 		snprintf(buf, sizeof buf, "dev.cpu.%d.temperature", i);
 		if (sysctlbyname(buf, &temp, &sz, NULL, 0) == -1)
-			return;
+			continue;
+		if (sz != sizeof temp)
+			continue;
 		if (color_flag)
-			printf(GREEN " -> " CEND);
+			printf(BLUE " -> " CEND);
 		else
 			printf(" -> ");
 		snprintf(buf, sizeof buf, "Core [%d]", i + 1);
 		cpr(buf, OS_COLOR, "%.1f °C", (temp * 0.1) - CELSIUS);
-	}
+ 	}
 
 #elif defined(__OpenBSD__)
+	struct sensordev dev;
 	struct sensor sensors;
 	int mib[5];
+	int i, j, ncore = 0;
 
 	mib[0] = CTL_HW;
 	mib[1] = HW_SENSORS;
-	mib[2] = 0;
-	mib[3] = SENSOR_TEMP;
-	mib[4] = 0;
 
-	sz = sizeof sensors;
-	if (sysctl(mib, 5, &sensors, &sz, NULL, 0) == -1)
-		return;
-	cpr("CPU Temp", OS_COLOR, "%.1f °C",
-	    (double)(sensors.value - 273150000LL) / 1E6);
+	for (i = 0; ; i++) {
+		mib[2] = i;
+		sz = sizeof dev;
+
+		if (sysctl(mib, 3, &dev, &sz, NULL, 0) == -1) {
+			if (errno == ENXIO || errno == ENOENT)
+				break;
+			err(1, "sysctl(HW_SENSORS)");
+		}
+
+		if (strncmp(dev.xname, "cpu", 3) != 0)
+			continue;
+
+		for (j = 0; j < dev.maxnumt[SENSOR_TEMP]; j++) {
+			mib[2] = dev.num;
+			mib[3] = SENSOR_TEMP;
+			mib[4] = j;
+			sz = sizeof sensors;
+
+			if (sysctl(mib, 5, &sensors, &sz, NULL, 0) == -1)
+				continue;
+			if (sensors.flags & (SENSOR_FINVALID | SENSOR_FUNKNOWN))
+				continue;
+			if (color_flag)
+				printf(BLUE " -> " CEND);
+			else
+				printf(" -> ");
+			snprintf(buf, sizeof buf, "Core [%d]", ++ncore);
+			cpr(buf, OS_COLOR, "%.1f °C",
+			    (double)(sensors.value - 273150000LL) / 1E6);
+		}
+	}
 
 #elif defined(__NetBSD__)
 	const char* const cmd = "/usr/sbin/envstat |"
