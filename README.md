@@ -30,6 +30,10 @@ bsdfetch is also available through:
 - **NetBSD:** `sysutils/bsdfetch` ([pkgsrc](https://pkgsrc.se/sysutils/bsdfetch))
 - **MidnightBSD:** `sysutils/bsdfetch` ([mports](https://github.com/MidnightBSD/mports/tree/master/sysutils/bsdfetch))
 
+## Screenshot
+
+<img width="336" height="299" alt="2026-12-15-224644_336x299_scrot" src="https://github.com/user-attachments/assets/d3c6df57-96e9-48b8-9db7-523dd57d7338" />
+
 ## Thanks
 
 Thanks to everyone who contributed code, fixes, testing and suggestions:
