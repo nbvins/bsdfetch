@@ -1,4 +1,3 @@
-
 CC	?= cc
 CFLAGS	?= -O2
 CFLAGS	+= -Wall -Wextra
@@ -28,18 +27,22 @@ $(PROG): $(OBJS)
 .c.o:
 	$(CC) $(CFLAGS) -c $< -o $@
 
-install: all
+install: install-bin install-man
+
+install-bin: all
 	mkdir -p $(DESTDIR)$(BINDIR)
 	$(INSTALL_PROGRAM) $(PROG) $(DESTDIR)$(BINDIR)/$(PROG)
 
-install-man: install
+install-man: install-bin
 	mkdir -p $(DESTDIR)$(MANDIR)/man1
 	$(INSTALL_MAN) $(PROG).1 $(DESTDIR)$(MANDIR)/man1/
 
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/$(PROG)
+	rm -f $(DESTDIR)$(MANDIR)/man1/$(PROG).1
 
 clean:
 	rm -f $(PROG) $(OBJS)
 
-.PHONY: all install uninstall clean
+.PHONY: all install install-bin install-man 
+.PHONY: uninstall clean
