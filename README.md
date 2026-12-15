@@ -4,7 +4,7 @@
 MidnightBSD and DragonFly BSD.
 
 Originally written by jhx0 in 2023, the project was revived in 2026 by
-nbvins, with further development and maintenance focused on improving
+vins, with further development and maintenance focused on improving
 the code and keeping the tool usable across the supported systems.
 
 ## Installation
