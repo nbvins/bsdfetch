@@ -20,10 +20,10 @@
 #include <sys/time.h>
 #include <sys/utsname.h>
 
-#if defined(__OpenBSD__)
+#ifdef __OpenBSD__
+/* OpenBSD does not provide sysctlbyname(3). */
 #include <errno.h>
 #include <sys/sensors.h>
-#include "sysctlbyname.h"
 #elif defined(__NetBSD__)
 #include <fcntl.h>
 #include <sys/envsys.h>
@@ -44,6 +44,7 @@
 #include <uvm/uvm_extern.h>
 #endif
 
+/* OpenBSD uses int for online CPU count; other BSDs use long. */
 #ifdef __OpenBSD__
 #define CPU_ONLINE_FMT	"%d of %ld processors online"
 #else
@@ -51,7 +52,6 @@
 #endif
 
 #define VERSION		"1.1.3"
-
 #define RED	"\033[1;31m"		/* Bright red */
 #define BLUE	"\033[1;34m"		/* Bright blue */
 #define ORANGE	"\033[38;5;208m"	/* Bright orange */
@@ -125,6 +125,7 @@ sqz(char *s)
 }
 
 /* Read a sysctl value by name, exiting on error or size mismatch. */
+#ifndef __OpenBSD__
 static void
 getsysctlbyname(const char *name, void *op, size_t osz)
 {
@@ -136,18 +137,18 @@ getsysctlbyname(const char *name, void *op, size_t osz)
 		errx(1, "unexpected size returned by sysctlbyname(%s)",
 		    name);
 }
+#endif
 
-/* Read a sysctl value by MIB, exiting on error or size mismatch. */
-__attribute__((unused)) static void
+/* Read a sysctl value by MIB, exiting on error. */
+__attribute__((unused)) static size_t
 getsysctl(const int *mib, u_int miblen, void *op, size_t osz)
 {
 	size_t sz = osz;
 
 	if (sysctl(mib, miblen, op, &sz, NULL, 0) == -1)
 		err(1, "sysctl");
-	if (sz != osz)
-		errx(1, "unexpected size returned by sysctl: "
-		    "expected %zu bytes, got %zu bytes", osz, sz);
+
+	return sz;
 }
 
 static const char *
@@ -251,6 +252,9 @@ get_cpu(void)
 	char buf[BUFSIZ];
 	long nmax;
 	size_t sz;
+#ifdef __OpenBSD__
+	int model_mib[] = { CTL_HW, HW_MODEL };
+#endif
 
 #ifndef __OpenBSD__
 	long ncpu;
@@ -262,19 +266,24 @@ get_cpu(void)
 	int ncpu;
 	int c_mib[] = { CTL_HW, HW_NCPUONLINE };
 
-	getsysctl(c_mib, 2, &ncpu, sizeof(ncpu));
+	if (getsysctl(c_mib, 2, &ncpu, sizeof(ncpu)) != sizeof(ncpu))
+		errx(1, "unexpected size returned by sysctl");
 #endif
 
 	nmax = sysconf(_SC_NPROCESSORS_CONF);
 	if (nmax == -1)
 		err(1, "sysconf(_SC_NPROCESSORS_CONF)");
 
+#ifdef __OpenBSD__
+	sz = getsysctl(model_mib, 2, buf, sizeof(buf));
+#else
 	sz = sizeof(buf);
 	if (sysctlbyname("machdep.cpu_brand", buf, &sz, NULL, 0) == -1) {
 		sz = sizeof(buf);
 		if (sysctlbyname("hw.model", buf, &sz, NULL, 0) == -1)
 			err(1, "sysctl(hw.model)");
 	}
+#endif
 
 	if (sz >= sizeof(buf))
 		errx(1, "CPU brand string too large");
@@ -345,6 +354,7 @@ get_cpu(void)
 			    (double)(sensors.value - 273150000LL) / 1e6);
 		}
 	}
+
 /* Read CPU temperatures from envsys. */
 #elif defined(__NetBSD__)
 	prop_dictionary_t dict;
@@ -489,8 +499,16 @@ get_uptime(void)
 {
 	long up, days, hours, mins;
 	struct timeval t;
+#ifdef __OpenBSD__
+	int boot_mib[] = { CTL_KERN, KERN_BOOTTIME };
+#endif
 
+#ifdef __OpenBSD__
+	if (getsysctl(boot_mib, 2, &t, sizeof(t)) != sizeof(t))
+		errx(1, "unexpected size returned by sysctl");
+#else
 	getsysctlbyname("kern.boottime", &t, sizeof(t));
+#endif
 
 	up = (long)(time(NULL) - t.tv_sec + 30);
 	days = up / 86400;
@@ -567,7 +585,8 @@ get_memory(void)
 	int mib[] = { CTL_VM, VM_UVMEXP };
 #endif
 
-	getsysctl(mib, 2, &vm, sizeof(vm));
+	if (getsysctl(mib, 2, &vm, sizeof(vm)) != sizeof(vm))
+		errx(1, "unexpected size returned by sysctl");
 
 	if (vm.npages < 0 || vm.active < 0 ||
 	    vm.inactive < 0 || vm.wired < 0)

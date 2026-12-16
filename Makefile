@@ -14,9 +14,7 @@ SRCS 	= bsdfetch.c
 
 OS 	!= uname -s
 
-.if $(OS) == "OpenBSD"
-SRCS	+= sysctlbyname.c
-.elif $(OS) == "NetBSD"
+.if $(OS) == "NetBSD"
 LIBS	+= -lprop
 .endif
 
