@@ -13,8 +13,11 @@ PROG 	= bsdfetch
 SRCS 	= bsdfetch.c
 
 OS 	!= uname -s
+
 .if $(OS) == "OpenBSD"
 SRCS	+= sysctlbyname.c
+.elif $(OS) == "NetBSD"
+LIBS	+= -lprop
 .endif
 
 OBJS    = $(SRCS:.c=.o)
@@ -22,7 +25,7 @@ OBJS    = $(SRCS:.c=.o)
 all: $(PROG)
 
 $(PROG): $(OBJS)
-	$(CC) -o $@ $(OBJS) $(LDFLAGS)
+	$(CC) -o $@ $(OBJS) $(LDFLAGS) $(LIBS)
 
 .c.o:
 	$(CC) $(CFLAGS) -c $< -o $@

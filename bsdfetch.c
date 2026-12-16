@@ -20,10 +20,14 @@
 #include <sys/time.h>
 #include <sys/utsname.h>
 
-#ifdef __OpenBSD__
+#if defined(__OpenBSD__)
 #include <errno.h>
 #include <sys/sensors.h>
 #include "sysctlbyname.h"
+#elif defined(__NetBSD__)
+#include <fcntl.h>
+#include <sys/envsys.h>
+#include <prop/proplib.h>
 #endif
 
 #include <err.h>
@@ -341,31 +345,89 @@ get_cpu(void)
 			    (double)(sensors.value - 273150000LL) / 1e6);
 		}
 	}
-
-/* Read CPU temperatures from envstat. */
+/* Read CPU temperatures from envsys. */
 #elif defined(__NetBSD__)
-	const char *cmd = "/usr/sbin/envstat |"
-	    " awk '/ cpu[0-9]+ temperature: / { print $3 }'";
-	FILE *f;
-	int i = 0;
+	prop_dictionary_t dict;
+	prop_array_t array;
+	prop_object_iterator_t iter, siter;
+	prop_object_t obj, sensor;
+	const char *desc, *p;
+	double temp;
+	int fd, error, i = 0;
 
-	f = popen(cmd, "r");
-	if (f == NULL)
-		err(1, "popen");
+	fd = open("/dev/sysmon", O_RDONLY);
+	if (fd == -1)
+		err(1, "open(/dev/sysmon)");
 
-	while (fgets(buf, sizeof(buf), f) != NULL) {
-		float temp;
+	error = prop_dictionary_recv_ioctl(fd, ENVSYS_GETDICTIONARY,
+	    &dict);
+	(void)close(fd);
+	if (error != 0)
+		errx(1, "ENVSYS_GETDICTIONARY: %s", strerror(error));
 
-		if (sscanf(buf, "%f", &temp) != 1)
+	iter = prop_dictionary_iterator(dict);
+	if (iter == NULL)
+		errx(1, "prop_dictionary_iterator");
+
+	while ((obj = prop_object_iterator_next(iter)) != NULL) {
+		array = prop_dictionary_get_keysym(dict, obj);
+		if (prop_object_type(array) != PROP_TYPE_ARRAY)
 			continue;
 
-		snprintf(buf, sizeof(buf), "Core [%d]", ++i);
-		print_arrow();
-		cpr(buf, OS_COLOR, "%.1f °C", temp);
+		siter = prop_array_iterator(array);
+		if (siter == NULL)
+			errx(1, "prop_array_iterator");
+
+		while ((sensor = prop_object_iterator_next(siter)) != NULL) {
+			if (prop_object_type(sensor) != PROP_TYPE_DICTIONARY)
+				continue;
+
+			obj = prop_dictionary_get(sensor, "description");
+			if (prop_object_type(obj) != PROP_TYPE_STRING)
+				continue;
+
+			desc = prop_string_value(obj);
+			if (strncmp(desc, "cpu", 3) != 0)
+				continue;
+
+			p = desc + 3;
+			if (*p == ' ')
+				p++;
+			if (*p < '0' || *p > '9')
+				continue;
+			while (*p >= '0' && *p <= '9')
+				p++;
+			if (strcmp(p, " temperature") != 0)
+				continue;
+
+			obj = prop_dictionary_get(sensor, "type");
+			if (prop_object_type(obj) != PROP_TYPE_STRING ||
+			    !prop_string_equals_string(obj, "Temperature"))
+				continue;
+
+			obj = prop_dictionary_get(sensor, "state");
+			if (prop_object_type(obj) != PROP_TYPE_STRING)
+				continue;
+			if (prop_string_equals_string(obj, "invalid") ||
+			    prop_string_equals_string(obj, "unknown"))
+				continue;
+
+			obj = prop_dictionary_get(sensor, "cur-value");
+			if (prop_object_type(obj) != PROP_TYPE_NUMBER)
+				continue;
+
+			temp = prop_number_signed_value(obj) / 1e6 - 273.15;
+
+			snprintf(buf, sizeof(buf), "Core [%d]", ++i);
+			print_arrow();
+			cpr(buf, OS_COLOR, "%.1f °C", temp);
+		}
+
+		prop_object_iterator_release(siter);
 	}
 
-	if (pclose(f) == -1)
-		err(1, "pclose");
+	prop_object_iterator_release(iter);
+	prop_object_release(dict);
 #endif
 }
 
