@@ -1,3 +1,4 @@
+
 # bsdfetch
 
 **bsdfetch** displays system information on FreeBSD, OpenBSD, NetBSD,
@@ -32,7 +33,7 @@ bsdfetch is also available through:
 
 ## Screenshot
 
-<img width="336" height="299" alt="2026-12-15-224644_336x299_scrot" src="https://github.com/user-attachments/assets/d3c6df57-96e9-48b8-9db7-523dd57d7338" />
+<img width="478" height="254" alt="bsdfetch" src="https://github.com/user-attachments/assets/0ac3f2a2-ec49-42a4-95c9-3530390ac21f" />
 
 ## Thanks
 
