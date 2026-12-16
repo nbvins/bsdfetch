@@ -105,17 +105,19 @@ cpr(const char *fld, const char *clr, const char *fmt, ...)
 static void
 sqz(char *s)
 {
-	char *p;
-	size_t n;
+	char *p, *q;
 
-	for (p = s; *p != '\0'; p++) {
-		if (*p != ' ' && *p != '\t')
-			continue;
-
-		n = strspn(p, " \t");
-		memmove(p + 1, p + n, strlen(p + n) + 1);
-		*p = ' ';
+	for (p = q = s; *p != '\0'; p++) {
+		if (*p == ' ' || *p == '\t') {
+			*q++ = ' ';
+			while (*p == ' ' || *p == '\t')
+				p++;
+			if (*p == '\0')
+				break;
+		}
+		*q++ = *p;
 	}
+	*q = '\0';
 }
 
 /* Read a sysctl value by name, exiting on error or size mismatch. */
