@@ -21,7 +21,6 @@
 #include <sys/utsname.h>
 
 #ifdef __OpenBSD__
-/* OpenBSD does not provide sysctlbyname(3). */
 #include <errno.h>
 #include <sys/sensors.h>
 #elif defined(__NetBSD__)
