@@ -51,7 +51,7 @@
 #define CPU_ONLINE_FMT	"%ld of %ld processors online"
 #endif
 
-#define VERSION		"1.1.3"
+#define VERSION		"1.2"
 #define RED	"\033[1;31m"		/* Bright red */
 #define BLUE	"\033[1;34m"		/* Bright blue */
 #define ORANGE	"\033[38;5;208m"	/* Bright orange */
