@@ -322,13 +322,13 @@ get_cpu(void)
 	mib[0] = CTL_HW;
 	mib[1] = HW_SENSORS;
 
-	for (i = 0; ; i++) {
+	for (i = 0; i < 1024; i++) {
 		mib[2] = i;
 		sz = sizeof(dev);
 
 		if (sysctl(mib, 3, &dev, &sz, NULL, 0) == -1) {
 			if (errno == ENXIO || errno == ENOENT)
-				break;
+				continue;
 			err(1, "sysctl(HW_SENSORS)");
 		}
 
