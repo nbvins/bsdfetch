@@ -332,7 +332,10 @@ get_cpu(void)
 			err(1, "sysctl(HW_SENSORS)");
 		}
 
-		if (strncmp(dev.xname, "cpu", 3) != 0)
+		if (strncmp(dev.xname, "cpu", 3) != 0 &&
+		    strncmp(dev.xname, "kate", 4) != 0 &&
+		    strncmp(dev.xname, "km", 2) != 0 &&
+		    strncmp(dev.xname, "ksmn", 4) != 0)
 			continue;
 
 		for (j = 0; j < dev.maxnumt[SENSOR_TEMP]; j++) {
@@ -343,11 +346,13 @@ get_cpu(void)
 
 			if (sysctl(mib, 5, &sensors, &sz, NULL, 0) == -1)
 				continue;
+			if (sz != sizeof(sensors))
+				continue;
 			if (sensors.flags & (SENSOR_FINVALID |
 			    SENSOR_FUNKNOWN))
 				continue;
 
-			snprintf(buf, sizeof(buf), "Core [%d]", ++ncore);
+			snprintf(buf, sizeof(buf), "CPU [%d]", ++ncore);
 			print_arrow();
 			cpr(buf, OS_COLOR, "%.1f °C",
 			    (double)(sensors.value - 273150000LL) / 1e6);
