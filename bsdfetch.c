@@ -501,28 +501,30 @@ get_packages(void)
 static void
 get_uptime(void)
 {
+	struct timeval boot;
 	long up, days, hours, mins;
-	struct timeval t;
 #ifdef __OpenBSD__
-	int boot_mib[] = { CTL_KERN, KERN_BOOTTIME };
-#endif
+	int mib[] = { CTL_KERN, KERN_BOOTTIME };
 
-#ifdef __OpenBSD__
-	if (getsysctl(boot_mib, 2, &t, sizeof(t)) != sizeof(t))
+	if (getsysctl(mib, nitems(mib), &boot, sizeof(boot)) !=
+	    sizeof(boot))
 		errx(1, "unexpected size returned by sysctl");
 #else
-	getsysctlbyname("kern.boottime", &t, sizeof(t));
+	getsysctlbyname("kern.boottime", &boot, sizeof(boot));
 #endif
 
-	up = (long)(time(NULL) - t.tv_sec + 30);
+	up = (long)(time(NULL) - boot.tv_sec + 30);
 	days = up / 86400;
 	up %= 86400;
 	hours = up / 3600;
 	up %= 3600;
 	mins = up / 60;
 
-	cpr("Uptime", OS_COLOR, "%ldd %ldh %ldm",
-	    days, hours, mins);
+	if (days > 0)
+		cpr("Uptime", OS_COLOR, "%ld day%s, %02ldh:%02ldm",
+		    days, days == 1 ? "" : "s", hours, mins);
+	else
+		cpr("Uptime", OS_COLOR, "%02ldh:%02ldm", hours, mins);
 }
 
 static void
