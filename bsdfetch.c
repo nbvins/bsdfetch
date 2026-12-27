@@ -8,19 +8,20 @@
  *
  * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
  * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
- * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
- * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
- * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
- * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
- * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE
+ * FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY
+ * DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER
+ * IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING
+ * OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
 
 #include <sys/types.h>
 #include <sys/sysctl.h>
 #include <sys/time.h>
 #include <sys/utsname.h>
+#include <sys/statvfs.h>
 
-#ifdef __OpenBSD__
+#if defined(__OpenBSD__)
 #include <errno.h>
 #include <sys/sensors.h>
 #elif defined(__NetBSD__)
@@ -80,7 +81,8 @@ enum {
 	PRINT_MEMORY	= 1 << 4,
 	PRINT_LOADAVG	= 1 << 5,
 	PRINT_CPU	= 1 << 6,
-	PRINT_ALL	= (1 << 7) - 1
+	PRINT_DISK	= 1 << 7,
+	PRINT_ALL	= (1 << 8) - 1
 };
 
 static int color_flag;
@@ -191,6 +193,8 @@ parse_print_list(char *arg)
 			flags |= PRINT_LOADAVG;
 		else if (strcmp(p, "cpu") == 0)
 			flags |= PRINT_CPU;
+		else if (strcmp(p, "disk") == 0)
+			flags |= PRINT_DISK;
 		else
 			errx(1, "unknown section: %s", p);
 	}
@@ -520,16 +524,14 @@ get_uptime(void)
 
 	up = (long)(time(NULL) - boot.tv_sec + 30);
 	days = up / 86400;
-	up %= 86400;
-	hours = up / 3600;
-	up %= 3600;
-	mins = up / 60;
+	hours = (up / 3600) % 24;
+	mins = (up / 60) % 60;
 
 	if (days > 0)
-		cpr("Uptime", OS_COLOR, "%ld day%s, %02ldh:%02ldm",
+		cpr("Uptime", OS_COLOR, "%ld day%s, %ldh %02ldm",
 		    days, days == 1 ? "" : "s", hours, mins);
 	else
-		cpr("Uptime", OS_COLOR, "%02ldh:%02ldm", hours, mins);
+		cpr("Uptime", OS_COLOR, "%ldh %02ldm", hours, mins);
 }
 
 static void
@@ -631,9 +633,29 @@ get_memory(void)
 #error Unsupported BSD variant
 #endif
 
-	cpr("RAM", OS_COLOR, "%llu MB / %llu MB",
+	cpr("RAM", OS_COLOR, "%.2f%% (%llu MB / %llu MB)",
+	    (double)used / total * 100,
 	    used / (1024ULL * 1024ULL),
 	    total / (1024ULL * 1024ULL));
+}
+
+static void
+get_disk(const char *mountpoint)
+{
+	struct statvfs sv;
+	double total, used;
+
+	if (statvfs(mountpoint, &sv) == -1)
+		err(1, "statvfs: %s", mountpoint);
+
+	total = (double)sv.f_blocks * sv.f_frsize;
+	if (total == 0)
+		return;
+
+	used = (double)(sv.f_blocks - sv.f_bfree) * sv.f_frsize;
+
+	cpr("Disk", OS_COLOR, "%s: %.2f%% (%.2f GB / %.2f GB)",
+	    mountpoint, used / total * 100, used / 1e9, total / 1e9);
 }
 
 static void
@@ -674,10 +696,12 @@ usage(int status)
 {
 	FILE *out = status == EXIT_SUCCESS ? stdout : stderr;
 
-	fprintf(out, "usage: %s [-h|-n|-v] [-p sections] [-c color]\n"
+	fprintf(out, "usage: %s [-h|-n|-v] [-f mountpoint] "
+	    "[-p sections] [-c color]\n"
 	    "   -h          Show this help text\n"
 	    "   -n          Turn off colors\n"
 	    "   -v          Show version and build info\n"
+	    "   -f          Filesystem mountpoint (default: /)\n"
 	    "   -p          Comma-separated sections to print\n"
 	    "   -c          Set label color\n",
 	    getprogname());
@@ -688,12 +712,13 @@ usage(int status)
 int
 main(int argc, char **argv)
 {
+	const char *mountpoint = "/";
 	unsigned int flags = PRINT_ALL;
 	int ch;
 
 	color_flag = isatty(STDOUT_FILENO);
 
-	while ((ch = getopt(argc, argv, "hnvp:c:")) != -1) {
+	while ((ch = getopt(argc, argv, "hnvf:p:c:")) != -1) {
 		switch (ch) {
 		case 'h':
 			usage(EXIT_SUCCESS);
@@ -703,6 +728,9 @@ main(int argc, char **argv)
 			break;
 		case 'v':
 			version();
+			break;
+		case 'f':
+			mountpoint = optarg;
 			break;
 		case 'p':
 			flags = parse_print_list(optarg);
@@ -734,6 +762,8 @@ main(int argc, char **argv)
 		get_uptime();
 	if (flags & PRINT_MEMORY)
 		get_memory();
+	if (flags & PRINT_DISK)
+		get_disk(mountpoint);
 	if (flags & PRINT_LOADAVG)
 		get_loadavg();
 	if (flags & PRINT_CPU)
