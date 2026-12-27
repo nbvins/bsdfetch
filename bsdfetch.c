@@ -31,6 +31,7 @@
 
 #include <err.h>
 #include <limits.h>
+#include <paths.h>
 #include <pwd.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -201,38 +202,42 @@ static void
 get_shell(void)
 {
 	struct passwd *pw;
-	char *sh, *p;
+	const char *shell, *p;
 
-	sh = getenv("SHELL");
-	if (sh == NULL || *sh == '\0') {
-		pw = getpwuid(getuid());
-		if (pw == NULL)
-			err(1, "getpwuid");
-		sh = pw->pw_shell;
+	if ((shell = getenv("SHELL")) == NULL || *shell == '\0') {
+		if ((pw = getpwuid(getuid())) == NULL)
+			errx(1, "getpwuid");
+		shell = pw->pw_shell;
+		if (shell == NULL || *shell == '\0')
+			shell = _PATH_BSHELL;
 	}
 
-	p = strrchr(sh, '/');
-	if (p != NULL && *(p + 1) != '\0')
-		sh = p + 1;
+	if ((p = strrchr(shell, '/')) != NULL && p[1] != '\0')
+		shell = p + 1;
 
-	cpr("Shell", OS_COLOR, "%s", sh);
+	cpr("Shell", OS_COLOR, "%s", shell);
+}
+
+static void
+get_term(void)
+{
+	const char *term;
+
+	if ((term = getenv("TERM")) == NULL || *term == '\0')
+		return;
+
+	cpr("Terminal", OS_COLOR, "%s", term);
 }
 
 static void
 get_user(void)
 {
 	struct passwd *pw;
-	char *p;
 
-	p = getenv("USER");
-	if (p == NULL || *p == '\0') {
-		pw = getpwuid(getuid());
-		if (pw == NULL)
-			err(1, "getpwuid");
-		p = pw->pw_name;
-	}
+	if ((pw = getpwuid(getuid())) == NULL)
+		errx(1, "unknown uid %u", getuid());
 
-	cpr("User", OS_COLOR, "%s", p);
+	cpr("User", OS_COLOR, "%s", pw->pw_name);
 }
 
 static void
@@ -721,6 +726,7 @@ main(int argc, char **argv)
 	if (flags & PRINT_USER) {
 		get_user();
 		get_shell();
+		get_term();
 	}
 	if (flags & PRINT_PACKAGES)
 		get_packages();
