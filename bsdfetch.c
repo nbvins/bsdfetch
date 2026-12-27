@@ -72,6 +72,7 @@
 #endif
 
 #define KELVIN_OFFSET	273.15
+#define LABEL_WIDTH	12
 
 enum {
 	PRINT_SYSINFO	= 1 << 0,
@@ -95,16 +96,25 @@ cpr(const char *fld, const char *clr, const char *fmt, ...)
 	va_list ap;
 
 	if (color_flag)
-		printf("%s%s%s: ", label_c != NULL ? label_c : clr,
-		    fld, CEND);
+		printf("%s%*s%s: ", label_c != NULL ? label_c : clr,
+		    LABEL_WIDTH, fld, CEND);
 	else
-		printf("%s: ", fld);
+		printf("%*s: ", LABEL_WIDTH, fld);
 
 	va_start(ap, fmt);
 	vprintf(fmt, ap);
 	va_end(ap);
 
 	putchar('\n');
+}
+
+static void
+print_arrow(void)
+{
+	if (color_flag)
+		printf("%*s" BLUE "-> " CEND, LABEL_WIDTH + 2, "");
+	else
+		printf("%*s-> ", LABEL_WIDTH + 2, "");
 }
 
 /* Squeeze adjacent spaces and tabs into a single space. */
@@ -245,15 +255,6 @@ get_user(void)
 }
 
 static void
-print_arrow(void)
-{
-	if (color_flag)
-		printf(BLUE " -> " CEND);
-	else
-		printf(" -> ");
-}
-
-static void
 get_cpu(void)
 {
 /* Discover online cpu count. */
@@ -314,10 +315,8 @@ get_cpu(void)
 			continue;
 		if (sz != sizeof(temp))
 			continue;
-
-		snprintf(buf, sizeof(buf), "Core [%d]", i + 1);
 		print_arrow();
-		cpr(buf, OS_COLOR, "%.1f °C",
+		printf("Core [%d]: %.1f °C\n", i + 1,
 		    (temp * 0.1) - KELVIN_OFFSET);
 	}
 
@@ -360,10 +359,8 @@ get_cpu(void)
 			if (sensors.flags & (SENSOR_FINVALID |
 			    SENSOR_FUNKNOWN))
 				continue;
-
-			snprintf(buf, sizeof(buf), "CPU [%d]", ++ncore);
 			print_arrow();
-			cpr(buf, OS_COLOR, "%.1f °C",
+			printf("CPU [%d]: %.1f °C\n", ++ncore,
 			    (double)(sensors.value - 273150000LL) / 1e6);
 		}
 	}
@@ -441,9 +438,8 @@ get_cpu(void)
 
 			temp = prop_number_signed_value(obj) / 1e6 - 273.15;
 
-			snprintf(buf, sizeof(buf), "Core [%d]", ++i);
 			print_arrow();
-			cpr(buf, OS_COLOR, "%.1f °C", temp);
+			printf("Core [%d]: %.1f °C\n", ++i, temp);
 		}
 
 		prop_object_iterator_release(siter);
