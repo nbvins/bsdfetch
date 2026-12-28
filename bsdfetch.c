@@ -87,6 +87,7 @@ enum {
 };
 
 static int color_flag;
+static int align_right;
 static const char *label_c;
 
 /* Print a labelled field. */
@@ -96,10 +97,13 @@ cpr(const char *fld, const char *clr, const char *fmt, ...)
 	va_list ap;
 
 	if (color_flag)
-		printf("%s%*s%s: ", label_c != NULL ? label_c : clr,
-		    LABEL_WIDTH, fld, CEND);
-	else
-		printf("%*s: ", LABEL_WIDTH, fld);
+		printf("%s", label_c != NULL ? label_c : clr);
+
+	printf(align_right ? "%*s" : "%-*s", LABEL_WIDTH, fld);
+
+	if (color_flag)
+		printf("%s", CEND);
+	printf(": ");
 
 	va_start(ap, fmt);
 	vprintf(fmt, ap);
@@ -692,11 +696,12 @@ usage(int status)
 {
 	FILE *out = status == EXIT_SUCCESS ? stdout : stderr;
 
-	fprintf(out, "usage: %s [-h|-n|-v] [-f mountpoint] "
-	    "[-p sections] [-c color]\n"
+	fprintf(out, "usage: %s [-h|-n|-v] [-a left|right] "
+	    "[-f mountpoint] [-p sections] [-c color]\n"
 	    "   -h          Show this help text\n"
 	    "   -n          Turn off colors\n"
 	    "   -v          Show version and build info\n"
+	    "   -a          Label alignment (left or right; default: left)\n"
 	    "   -f          Filesystem mountpoint (default: /)\n"
 	    "   -p          Comma-separated sections to print\n"
 	    "   -c          Set label color\n",
@@ -714,7 +719,7 @@ main(int argc, char **argv)
 
 	color_flag = isatty(STDOUT_FILENO);
 
-	while ((ch = getopt(argc, argv, "hnvf:p:c:")) != -1) {
+	while ((ch = getopt(argc, argv, "a:hnvf:p:c:")) != -1) {
 		switch (ch) {
 		case 'h':
 			usage(EXIT_SUCCESS);
@@ -724,6 +729,12 @@ main(int argc, char **argv)
 			break;
 		case 'v':
 			version();
+			break;
+		case 'a':
+			if (strcmp(optarg, "right") == 0)
+				align_right = 1;
+			else if (strcmp(optarg, "left") != 0)
+				errx(1, "invalid alignment: %s", optarg);
 			break;
 		case 'f':
 			mountpoint = optarg;

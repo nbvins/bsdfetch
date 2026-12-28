@@ -7,8 +7,10 @@
 .Sh SYNOPSIS
 .Nm
 .Op Fl hnv
+.Op Fl a Ar alignment
 .Op Fl p Ar sections
 .Op Fl c Ar color
+.Op Fl f Ar mountpoint
 .Sh DESCRIPTION
 .Nm
 displays information about the running system, including the *BSD
@@ -18,10 +20,19 @@ memory usage, load averages, and CPU information.
 By default, all sections are displayed.
 .Sh OPTIONS
 The following options are available:
-.Bl -tag -width indent
+.Bl -tag -width Ds
+.It Fl a Ar alignment
+Set the alignment of output labels.
+.Ar alignment
+must be either
+.Cm left
+or
+.Cm right .
+The default is
+.Cm left .
 .It Fl c Ar color
 Set the color used for output labels.
-.Ar Accepted label colors are
+Accepted label colors are
 .Cm red ,
 .Cm blue ,
 .Cm orange ,
@@ -57,7 +68,7 @@ Display version and build information, then exit.
 .Sh ENVIRONMENT
 The following environment variables affect the execution of
 .Nm :
-.Bl -tag -width Ev
+.Bl -tag -width Ds
 .It Ev SHELL
 Login shell used to determine the current user's shell.
 .El
