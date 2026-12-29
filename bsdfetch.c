@@ -235,9 +235,6 @@ get_shell(void)
 	cpr("Shell", OS_COLOR, "%s", shell);
 }
 
-/*
- * Retrieve process information using the native BSD sysctl interface.
- */
 static int
 get_procinfo(pid_t pid, char *name, size_t namesz, pid_t *ppid)
 {
@@ -373,10 +370,6 @@ get_term(void)
 		pid = ppid;
 	}
 
-	/*
-	 * Environment markers are fallbacks: they can be inherited
-	 * by child processes running inside another terminal.
-	 */
 	if ((term = getenv("TMUX")) != NULL && *term != '\0') {
 		term = "tmux";
 		goto done;
@@ -412,10 +405,7 @@ get_term(void)
 		goto done;
 	}
 
-	/*
-	 * Fall back to the terminal device. This also covers wscons,
-	 * virtual consoles, serial terminals and pseudo-terminals.
-	 */
+	/ * Fall back to the terminal device. */
 	term = NULL;
 	if (isatty(STDOUT_FILENO))
 		term = ttyname(STDOUT_FILENO);
