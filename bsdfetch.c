@@ -19,6 +19,7 @@
 #include <sys/time.h>
 #include <sys/utsname.h>
 #include <sys/statvfs.h>
+#include <sys/wait.h>
 #if defined(__FreeBSD__) || defined(__MidnightBSD__) || \
     defined(__DragonFly__)
 #include <sys/user.h>
@@ -48,13 +49,7 @@
 #include <time.h>
 #include <unistd.h>
 
-/* OpenBSD uses int for online CPU count; other BSDs use long. */
-#ifdef __OpenBSD__
-#define CPU_ONLINE_FMT	"%d of %ld processors online"
-#else
-#define CPU_ONLINE_FMT	"%ld of %ld processors online"
-#endif
-#define VERSION		"1.2"
+#define VERSION	"1.2"
 #define RED	"\033[1;31m"		/* Bright red */
 #define BLUE	"\033[1;34m"		/* Bright blue */
 #define ORANGE	"\033[38;5;208m"	/* Bright orange */
@@ -158,7 +153,8 @@ getsysctlbyname(const char *name, void *op, size_t osz)
 #endif
 
 /* Read a sysctl value by MIB, exiting on error. */
-__attribute__((unused)) static size_t
+#if defined(__NetBSD__) || defined(__OpenBSD__)
+static size_t
 getsysctl(const int *mib, u_int miblen, void *op, size_t osz)
 {
 	size_t sz = osz;
@@ -168,6 +164,7 @@ getsysctl(const int *mib, u_int miblen, void *op, size_t osz)
 
 	return sz;
 }
+#endif
 
 static const char *
 get_color(const char *color)
@@ -478,8 +475,8 @@ get_cores(void)
 	nmax = sysconf(_SC_NPROCESSORS_CONF);
 	if (nmax == -1)
 		err(1, "sysconf(_SC_NPROCESSORS_CONF)");
-
-	cpr("Cores", OS_COLOR, CPU_ONLINE_FMT, ncpu, nmax);
+	cpr("Cores", OS_COLOR, "%llu of %llu processors online",
+	    (unsigned long long)ncpu, (unsigned long long)nmax);
 
 	/* Return CPU core temperatures. */
 #if defined(__FreeBSD__) || defined(__MidnightBSD__) || \
@@ -498,7 +495,7 @@ get_cores(void)
 			continue;
 
 		print_arrow();
-		printf("Core [%d]: %.1f °C\n", i + 1,
+		printf("CPU [%d]: %.1f °C\n", i + 1,
 		    (temp * 0.1) - KELVIN_OFFSET);
 	}
 
@@ -622,7 +619,7 @@ get_cores(void)
 			temp = prop_number_signed_value(obj) / 1e6 - 273.15;
 
 			print_arrow();
-			printf("Core [%d]: %.1f °C\n", ++i, temp);
+			printf("CPU [%d]: %.1f °C\n", ++i, temp);
 		}
 
 		prop_object_iterator_release(siter);
@@ -670,7 +667,7 @@ get_packages(void)
 
 	FILE *f;
 	size_t npkg = 0;
-	int ch, have_line = 0;
+	int ch, have_line = 0, read_error, status;
 
 	f = popen(cmd, "r");
 	if (f == NULL)
@@ -684,14 +681,17 @@ get_packages(void)
 			have_line = 1;
 	}
 
-	if (ferror(f))
-		err(1, "reading package list");
-
 	if (have_line)
 		npkg++;
+	read_error = ferror(f);
+	status = pclose(f);
 
-	if (pclose(f) == -1)
+	if (status == -1)
 		err(1, "pclose");
+	if (read_error)
+		errx(1, "error reading package list");
+	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+		errx(1, "%s failed", cmd);;
 
 	cpr("Packages", OS_COLOR, "%zu", npkg);
 }
