@@ -24,7 +24,9 @@
 #include <sys/user.h>
 #endif
 
-#if defined(__OpenBSD__)
+#if defined(__FreeBSD__) || defined(__MidnightBSD__)
+#include <kenv.h>
+#elif defined(__OpenBSD__)
 #include <errno.h>
 #include <sys/sensors.h>
 #include <uvm/uvm_extern.h>
@@ -240,6 +242,9 @@ get_procinfo(pid_t pid, char *name, size_t namesz, pid_t *ppid)
 {
 	size_t sz;
 
+	if (pid <= 0 || name == NULL || namesz == 0 || ppid == NULL)
+		return -1;
+
 #if defined(__NetBSD__)
 	struct kinfo_proc2 kp;
 	int mib[] = {
@@ -248,8 +253,8 @@ get_procinfo(pid_t pid, char *name, size_t namesz, pid_t *ppid)
 	};
 
 	sz = sizeof(kp);
-	if (sysctl(mib, 6, &kp, &sz, NULL, 0) == -1 ||
-	    sz != sizeof(kp))
+	if (sysctl(mib, sizeof(mib) / sizeof(mib[0]),
+	    &kp, &sz, NULL, 0) == -1 || sz != sizeof(kp))
 		return -1;
 
 	snprintf(name, namesz, "%s", kp.p_comm);
@@ -263,8 +268,8 @@ get_procinfo(pid_t pid, char *name, size_t namesz, pid_t *ppid)
 	};
 
 	sz = sizeof(kp);
-	if (sysctl(mib, 6, &kp, &sz, NULL, 0) == -1 ||
-	    sz != sizeof(kp))
+	if (sysctl(mib, sizeof(mib) / sizeof(mib[0]),
+	    &kp, &sz, NULL, 0) == -1 || sz != sizeof(kp))
 		return -1;
 
 	snprintf(name, namesz, "%s", kp.p_comm);
@@ -275,8 +280,8 @@ get_procinfo(pid_t pid, char *name, size_t namesz, pid_t *ppid)
 	int mib[] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)pid };
 
 	sz = sizeof(kp);
-	if (sysctl(mib, 4, &kp, &sz, NULL, 0) == -1 ||
-	    sz != sizeof(kp))
+	if (sysctl(mib, sizeof(mib) / sizeof(mib[0]),
+	    &kp, &sz, NULL, 0) == -1 || sz != sizeof(kp))
 		return -1;
 
 	snprintf(name, namesz, "%s", kp.kp_comm);
@@ -287,8 +292,8 @@ get_procinfo(pid_t pid, char *name, size_t namesz, pid_t *ppid)
 	int mib[] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)pid };
 
 	sz = sizeof(kp);
-	if (sysctl(mib, 4, &kp, &sz, NULL, 0) == -1 ||
-	    sz != sizeof(kp))
+	if (sysctl(mib, sizeof(mib) / sizeof(mib[0]),
+	    &kp, &sz, NULL, 0) == -1 || sz != sizeof(kp))
 		return -1;
 
 	snprintf(name, namesz, "%s", kp.ki_comm);
@@ -296,6 +301,41 @@ get_procinfo(pid_t pid, char *name, size_t namesz, pid_t *ppid)
 #endif
 
 	return 0;
+}
+
+static const char *
+term_name(const char *name)
+{
+	static const struct {
+		const char *proc;
+		const char *term;
+	} terms[] = {
+		{ "xterm", "XTerm" },
+		{ "urxvt", "rxvt-unicode" },
+		{ "st", "st" },
+		{ "alacritty", "Alacritty" },
+		{ "xfce4-terminal", "XFCE Terminal" },
+		{ "konsole", "Konsole" },
+		{ "kitty", "kitty" },
+		{ "wezterm-gui", "WezTerm" },
+		{ "wezterm", "WezTerm" },
+		{ "gnome-terminal-server", "GNOME Terminal" },
+		{ "gnome-terminal-", "GNOME Terminal" },
+		{ "screen", "GNU Screen" },
+		{ "SCREEN", "GNU Screen" }
+	};
+	size_t i;
+
+	for (i = 0; i < sizeof(terms) / sizeof(terms[0]); i++) {
+		if (strcmp(name, terms[i].proc) == 0)
+			return terms[i].term;
+	}
+
+	if (strncmp(name, "tmux", 4) == 0 &&
+	    (name[4] == '\0' || name[4] == ':'))
+		return "tmux";
+
+	return NULL;
 }
 
 static void
@@ -316,57 +356,12 @@ get_term(void)
 		if (get_procinfo(pid, name, sizeof(name), &ppid) == -1)
 			break;
 
-		if (strcmp(name, "xterm") == 0) {
-			term = "XTerm";
+		if ((term = term_name(name)) != NULL)
 			goto done;
-		}
-		if (strcmp(name, "urxvt") == 0) {
-			term = "rxvt-unicode";
-			goto done;
-		}
-		if (strcmp(name, "st") == 0) {
-			term = "st";
-			goto done;
-		}
-		if (strcmp(name, "alacritty") == 0) {
-			term = "Alacritty";
-			goto done;
-		}
-		if (strcmp(name, "xfce4-terminal") == 0) {
-			term = "XFCE Terminal";
-			goto done;
-		}
-		if (strcmp(name, "konsole") == 0) {
-			term = "Konsole";
-			goto done;
-		}
-		if (strcmp(name, "kitty") == 0) {
-			term = "kitty";
-			goto done;
-		}
-		if (strcmp(name, "wezterm-gui") == 0 ||
-		    strcmp(name, "wezterm") == 0) {
-			term = "WezTerm";
-			goto done;
-		}
-		if (strcmp(name, "gnome-terminal-server") == 0 ||
-		    strcmp(name, "gnome-terminal-") == 0) {
-			term = "GNOME Terminal";
-			goto done;
-		}
-		if (strncmp(name, "tmux", 4) == 0 &&
-		    (name[4] == '\0' || name[4] == ':')) {
-			term = "tmux";
-			goto done;
-		}
-		if (strcmp(name, "screen") == 0 ||
-		    strcmp(name, "SCREEN") == 0) {
-			term = "GNU Screen";
-			goto done;
-		}
 
 		if (ppid <= 1 || ppid == pid)
 			break;
+
 		pid = ppid;
 	}
 
@@ -709,8 +704,8 @@ get_uptime(void)
 #ifdef __OpenBSD__
 	int mib[] = { CTL_KERN, KERN_BOOTTIME };
 
-	if (getsysctl(mib, nitems(mib), &boot, sizeof(boot)) !=
-	    sizeof(boot))
+	if (getsysctl(mib, sizeof(mib) / sizeof(mib[0]),
+	    &boot, sizeof(boot)) != sizeof(boot))
 		errx(1, "unexpected size returned by sysctl");
 #else
 	getsysctlbyname("kern.boottime", &boot, sizeof(boot));
@@ -834,41 +829,53 @@ static void
 get_disk(const char *mountpoint)
 {
 	struct statvfs sv;
-	double total, used;
+	unsigned long frsize;
+	long double total, used;
 
 	if (statvfs(mountpoint, &sv) == -1)
 		err(1, "statvfs: %s", mountpoint);
 
-	total = (double)sv.f_blocks * sv.f_frsize;
+	/* Fall back to the preferred I/O block size. */
+	frsize = sv.f_frsize != 0 ? sv.f_frsize : sv.f_bsize;
+
+	if (frsize == 0 ||
+	    sv.f_blocks == (fsblkcnt_t)-1 ||
+	    sv.f_bfree == (fsblkcnt_t)-1 ||
+	    sv.f_bfree > sv.f_blocks)
+		return;
+
+	total = (long double)sv.f_blocks * frsize;
 	if (total == 0)
 		return;
 
-	used = (double)(sv.f_blocks - sv.f_bfree) * sv.f_frsize;
-	cpr("Disk", OS_COLOR, "%s: %.2f%% (%.2f GB / %.2f GB)",
-	    mountpoint, used / total * 100, used / 1e9, total / 1e9);
+	used = ((long double)sv.f_blocks - sv.f_bfree) * frsize;
+
+	cpr("Disk", OS_COLOR, "%s: %.2Lf%% (%.2Lf GB / %.2Lf GB)",
+	    mountpoint, used / total * 100,
+	    used / 1e9L, total / 1e9L);
 }
 
 static void
 get_host(void)
 {
-	char vendor[BUFSIZ], product[BUFSIZ], buf[BUFSIZ];
-	const char *host = NULL;
+	char vendor[BUFSIZ], product[BUFSIZ];
 	size_t sz;
 
 	vendor[0] = '\0';
 	product[0] = '\0';
 
 #if defined(__NetBSD__)
+	/* Prefer the DMI product name; fall back to the system version. */
 	sz = sizeof(product);
-	if (sysctlbyname("machdep.dmi.system-version", product,
-	    &sz, NULL, 0) == 0 && sz > 0 && sz < sizeof(product)) {
+	if (sysctlbyname("machdep.dmi.system-product", product,
+	    &sz, NULL, 0) == 0 && sz > 0 && sz < sizeof(product))
 		product[sz] = '\0';
-	} else
+	else
 		product[0] = '\0';
 
 	if (product[0] == '\0') {
 		sz = sizeof(product);
-		if (sysctlbyname("machdep.dmi.system-product", product,
+		if (sysctlbyname("machdep.dmi.system-version", product,
 		    &sz, NULL, 0) == 0 && sz > 0 && sz < sizeof(product))
 			product[sz] = '\0';
 		else
@@ -922,16 +929,12 @@ get_host(void)
 		product[0] = '\0';
 #endif
 
-	if (vendor[0] != '\0' && product[0] != '\0') {
-		snprintf(buf, sizeof(buf), "%s %s", vendor, product);
-		host = buf;
-	} else if (product[0] != '\0')
-		host = product;
+	if (vendor[0] != '\0' && product[0] != '\0')
+		cpr("Host", OS_COLOR, "%s %s", vendor, product);
+	else if (product[0] != '\0')
+		cpr("Host", OS_COLOR, "%s", product);
 	else if (vendor[0] != '\0')
-		host = vendor;
-
-	if (host != NULL)
-		cpr("Host", OS_COLOR, "%s", host);
+		cpr("Host", OS_COLOR, "%s", vendor);
 }
 
 static void
