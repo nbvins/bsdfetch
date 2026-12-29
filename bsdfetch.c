@@ -14,7 +14,6 @@
  * IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING
  * OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
-
 #include <sys/types.h>
 #include <sys/sysctl.h>
 #include <sys/time.h>
@@ -40,7 +39,6 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-
 #if defined(__NetBSD__) || defined(__OpenBSD__)
 #include <uvm/uvm_extern.h>
 #endif
@@ -51,7 +49,6 @@
 #else
 #define CPU_ONLINE_FMT	"%ld of %ld processors online"
 #endif
-
 #define VERSION		"1.2"
 #define RED	"\033[1;31m"		/* Bright red */
 #define BLUE	"\033[1;34m"		/* Bright blue */
@@ -60,7 +57,6 @@
 #define GREEN	"\033[1;32m"		/* Bright green */
 #define PURPLE	"\033[1;35m"		/* Bright purple */
 #define CEND	"\033[0m"		/* Reset color */
-
 #if defined(__NetBSD__)
 #define OS_COLOR	ORANGE
 #elif defined(__OpenBSD__)
@@ -70,7 +66,6 @@
 #else
 #define OS_COLOR	RED
 #endif
-
 #define KELVIN_OFFSET	273.15
 #define LABEL_WIDTH	12
 
@@ -95,7 +90,6 @@ static void
 cpr(const char *fld, const char *clr, const char *fmt, ...)
 {
 	va_list ap;
-
 	if (color_flag)
 		printf("%s", label_c != NULL ? label_c : clr);
 
@@ -126,7 +120,6 @@ static void
 sqz(char *s)
 {
 	char *p, *q;
-
 	for (p = q = s; *p != '\0'; p++) {
 		if (*p == ' ' || *p == '\t') {
 			*q++ = ' ';
@@ -146,7 +139,6 @@ static void
 getsysctlbyname(const char *name, void *op, size_t osz)
 {
 	size_t sz = osz;
-
 	if (sysctlbyname(name, op, &sz, NULL, 0) == -1)
 		err(1, "sysctlbyname(%s)", name);
 	if (sz != osz)
@@ -191,7 +183,6 @@ parse_print_list(char *arg)
 {
 	unsigned int flags = 0;
 	char *p;
-
 	while ((p = strsep(&arg, ",")) != NULL) {
 		if (strcmp(p, "sysinfo") == 0)
 			flags |= PRINT_SYSINFO;
@@ -212,7 +203,6 @@ parse_print_list(char *arg)
 		else
 			errx(1, "unknown section: %s", p);
 	}
-
 	return flags;
 }
 
@@ -240,7 +230,6 @@ static void
 get_term(void)
 {
 	const char *term;
-
 	if ((term = getenv("TERM")) == NULL || *term == '\0')
 		return;
 
@@ -261,31 +250,11 @@ get_user(void)
 static void
 get_cpu(void)
 {
-/* Discover online cpu count. */
 	char buf[BUFSIZ];
-	long nmax;
 	size_t sz;
 #ifdef __OpenBSD__
 	int model_mib[] = { CTL_HW, HW_MODEL };
 #endif
-
-#ifndef __OpenBSD__
-	long ncpu;
-
-	ncpu = sysconf(_SC_NPROCESSORS_ONLN);
-	if (ncpu == -1)
-		err(1, "sysconf(_SC_NPROCESSORS_ONLN)");
-#else
-	int ncpu;
-	int c_mib[] = { CTL_HW, HW_NCPUONLINE };
-
-	if (getsysctl(c_mib, 2, &ncpu, sizeof(ncpu)) != sizeof(ncpu))
-		errx(1, "unexpected size returned by sysctl");
-#endif
-
-	nmax = sysconf(_SC_NPROCESSORS_CONF);
-	if (nmax == -1)
-		err(1, "sysconf(_SC_NPROCESSORS_CONF)");
 
 #ifdef __OpenBSD__
 	sz = getsysctl(model_mib, 2, buf, sizeof(buf));
@@ -305,11 +274,38 @@ get_cpu(void)
 	sqz(buf);
 
 	cpr("CPU", OS_COLOR, "%s", buf);
+}
+
+static void
+get_cores(void)
+{
+/* Discover online cpu count. */
+	long nmax;
+#ifndef __OpenBSD__
+	long ncpu;
+
+	ncpu = sysconf(_SC_NPROCESSORS_ONLN);
+	if (ncpu == -1)
+		err(1, "sysconf(_SC_NPROCESSORS_ONLN)");
+#else
+	int ncpu;
+	int c_mib[] = { CTL_HW, HW_NCPUONLINE };
+
+	if (getsysctl(c_mib, 2, &ncpu, sizeof(ncpu)) != sizeof(ncpu))
+		errx(1, "unexpected size returned by sysctl");
+#endif
+
+	nmax = sysconf(_SC_NPROCESSORS_CONF);
+	if (nmax == -1)
+		err(1, "sysconf(_SC_NPROCESSORS_CONF)");
+
 	cpr("Cores", OS_COLOR, CPU_ONLINE_FMT, ncpu, nmax);
 
-/* Return cpu core temperature. */
+	/* Return cpu core temperature. */
 #if defined(__FreeBSD__) || defined(__MidnightBSD__) || \
     defined(__DragonFly__)
+	char buf[BUFSIZ];
+	size_t sz;
 	for (int i = 0; i < ncpu; i++) {
 		int temp;
 
@@ -323,11 +319,11 @@ get_cpu(void)
 		printf("Core [%d]: %.1f °C\n", i + 1,
 		    (temp * 0.1) - KELVIN_OFFSET);
 	}
-
 /* OpenBSD reports sensor temperatures in microkelvin. */
 #elif defined(__OpenBSD__)
 	struct sensordev dev;
 	struct sensor sensors;
+	size_t sz;
 	int mib[5];
 	int i, j, ncore = 0;
 
@@ -343,7 +339,6 @@ get_cpu(void)
 				continue;
 			err(1, "sysctl(HW_SENSORS)");
 		}
-
 		if (strncmp(dev.xname, "cpu", 3) != 0 &&
 		    strncmp(dev.xname, "kate", 4) != 0 &&
 		    strncmp(dev.xname, "km", 2) != 0 &&
@@ -355,7 +350,6 @@ get_cpu(void)
 			mib[3] = SENSOR_TEMP;
 			mib[4] = j;
 			sz = sizeof(sensors);
-
 			if (sysctl(mib, 5, &sensors, &sz, NULL, 0) == -1)
 				continue;
 			if (sz != sizeof(sensors))
@@ -368,7 +362,6 @@ get_cpu(void)
 			    (double)(sensors.value - 273150000LL) / 1e6);
 		}
 	}
-
 /* Read CPU temperatures from envsys. */
 #elif defined(__NetBSD__)
 	prop_dictionary_t dict;
@@ -388,7 +381,6 @@ get_cpu(void)
 	(void)close(fd);
 	if (error != 0)
 		errx(1, "ENVSYS_GETDICTIONARY: %s", strerror(error));
-
 	iter = prop_dictionary_iterator(dict);
 	if (iter == NULL)
 		errx(1, "prop_dictionary_iterator");
@@ -405,7 +397,6 @@ get_cpu(void)
 		while ((sensor = prop_object_iterator_next(siter)) != NULL) {
 			if (prop_object_type(sensor) != PROP_TYPE_DICTIONARY)
 				continue;
-
 			obj = prop_dictionary_get(sensor, "description");
 			if (prop_object_type(obj) != PROP_TYPE_STRING)
 				continue;
@@ -423,7 +414,6 @@ get_cpu(void)
 				p++;
 			if (strcmp(p, " temperature") != 0)
 				continue;
-
 			obj = prop_dictionary_get(sensor, "type");
 			if (prop_object_type(obj) != PROP_TYPE_STRING ||
 			    !prop_string_equals_string(obj, "Temperature"))
@@ -439,7 +429,6 @@ get_cpu(void)
 			obj = prop_dictionary_get(sensor, "cur-value");
 			if (prop_object_type(obj) != PROP_TYPE_NUMBER)
 				continue;
-
 			temp = prop_number_signed_value(obj) / 1e6 - 273.15;
 
 			print_arrow();
@@ -458,12 +447,22 @@ static void
 get_loadavg(void)
 {
 	double lavg[3];
+	long ncpu;
 
 	if (getloadavg(lavg, 3) != 3)
 		err(1, "getloadavg");
 
-	cpr("Loadavg", OS_COLOR, "%.2f %.2f %.2f",
-	    lavg[0], lavg[1], lavg[2]);
+	ncpu = sysconf(_SC_NPROCESSORS_ONLN);
+	if (ncpu == -1)
+		err(1, "sysconf(_SC_NPROCESSORS_ONLN)");
+	if (ncpu == 0)
+		errx(1, "no online CPUs");
+
+	cpr("Load/CPU", OS_COLOR,
+	    "%.2f, 5m %.2f, 15m %.2f",
+	    lavg[0] / ncpu,
+	    lavg[1] / ncpu,
+	    lavg[2] / ncpu);
 }
 
 static void
@@ -486,7 +485,6 @@ get_packages(void)
 	f = popen(cmd, "r");
 	if (f == NULL)
 		err(1, "popen");
-
 	while ((ch = fgetc(f)) != EOF) {
 		if (ch == '\n') {
 			npkg++;
@@ -514,7 +512,6 @@ get_uptime(void)
 	long up, days, hours, mins;
 #ifdef __OpenBSD__
 	int mib[] = { CTL_KERN, KERN_BOOTTIME };
-
 	if (getsysctl(mib, nitems(mib), &boot, sizeof(boot)) !=
 	    sizeof(boot))
 		errx(1, "unexpected size returned by sysctl");
@@ -547,7 +544,6 @@ get_memory(void)
 		errx(1, "invalid page size");
 
 	pagesize = pagesz;
-
 /* FreeBSD-family systems account for inactive pages and buffer space. */
 #if defined(__FreeBSD__) || defined(__DragonFly__) || \
     defined(__MidnightBSD__)
@@ -562,7 +558,6 @@ get_memory(void)
 	getsysctlbyname("vm.stats.vm.v_free_count",
 	    &pagecount, sizeof(pagecount));
 	freecount = pagecount;
-
 	getsysctlbyname("vm.stats.vm.v_inactive_count",
 	    &pagecount, sizeof(pagecount));
 	inactivecount = pagecount;
@@ -581,7 +576,6 @@ get_memory(void)
 		errx(1, "free memory calculation overflow");
 
 	freebytes = freepages * pagesize;
-
 	if (freebytes > total || bufspace > total - freebytes)
 		errx(1, "free memory exceeds physical memory");
 
@@ -597,7 +591,6 @@ get_memory(void)
 	struct uvmexp vm;
 	int mib[] = { CTL_VM, VM_UVMEXP };
 #endif
-
 	if (getsysctl(mib, 2, &vm, sizeof(vm)) != sizeof(vm))
 		errx(1, "unexpected size returned by sysctl");
 
@@ -613,7 +606,6 @@ get_memory(void)
 		errx(1, "used page counter overflow");
 
 	usedpages += inactivepages;
-
 	if (usedpages > ULLONG_MAX - (unsigned long long)vm.wired)
 		errx(1, "used page counter overflow");
 
@@ -628,7 +620,6 @@ get_memory(void)
 
 	total = physpages * pagesize;
 	used = usedpages * pagesize;
-
 #else
 #error Unsupported BSD variant
 #endif
@@ -653,7 +644,6 @@ get_disk(const char *mountpoint)
 		return;
 
 	used = (double)(sv.f_blocks - sv.f_bfree) * sv.f_frsize;
-
 	cpr("Disk", OS_COLOR, "%s: %.2f%% (%.2f GB / %.2f GB)",
 	    mountpoint, used / total * 100, used / 1e9, total / 1e9);
 }
@@ -677,7 +667,6 @@ get_sysinfo(void)
 
 	if (uname(&un) == -1)
 		err(1, "uname");
-
 	cpr("OS", OS_COLOR, "%s", un.sysname);
 	cpr("Release", OS_COLOR, "%s", un.release);
 	cpr("Arch", OS_COLOR, "%s", un.machine);
@@ -695,7 +684,6 @@ _Noreturn static void
 usage(int status)
 {
 	FILE *out = status == EXIT_SUCCESS ? stdout : stderr;
-
 	fprintf(out, "usage: %s [-h|-n|-v] [-a left|right] "
 	    "[-f mountpoint] [-p sections] [-c color]\n"
 	    "   -h          Show this help text\n"
@@ -718,7 +706,6 @@ main(int argc, char **argv)
 	int ch;
 
 	color_flag = isatty(STDOUT_FILENO);
-
 	while ((ch = getopt(argc, argv, "a:hnvf:p:c:")) != -1) {
 		switch (ch) {
 		case 'h':
@@ -750,7 +737,6 @@ main(int argc, char **argv)
 			usage(EXIT_FAILURE);
 		}
 	}
-
 	if (optind != argc)
 		usage(EXIT_FAILURE);
 
@@ -771,10 +757,13 @@ main(int argc, char **argv)
 		get_memory();
 	if (flags & PRINT_DISK)
 		get_disk(mountpoint);
+
+	if (flags & PRINT_CPU)
+		get_cpu();
 	if (flags & PRINT_LOADAVG)
 		get_loadavg();
 	if (flags & PRINT_CPU)
-		get_cpu();
+		get_cores();
 
 	return EXIT_SUCCESS;
 }
