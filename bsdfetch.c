@@ -19,14 +19,20 @@
 #include <sys/time.h>
 #include <sys/utsname.h>
 #include <sys/statvfs.h>
+#if defined(__FreeBSD__) || defined(__MidnightBSD__) || \
+    defined(__DragonFly__)
+#include <sys/user.h>
+#endif
 
 #if defined(__OpenBSD__)
 #include <errno.h>
 #include <sys/sensors.h>
+#include <uvm/uvm_extern.h>
 #elif defined(__NetBSD__)
 #include <fcntl.h>
 #include <sys/envsys.h>
 #include <prop/proplib.h>
+#include <uvm/uvm_extern.h>
 #endif
 
 #include <err.h>
@@ -39,9 +45,6 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-#if defined(__NetBSD__) || defined(__OpenBSD__)
-#include <uvm/uvm_extern.h>
-#endif
 
 /* OpenBSD uses int for online CPU count; other BSDs use long. */
 #ifdef __OpenBSD__
@@ -57,6 +60,7 @@
 #define GREEN	"\033[1;32m"		/* Bright green */
 #define PURPLE	"\033[1;35m"		/* Bright purple */
 #define CEND	"\033[0m"		/* Reset color */
+
 #if defined(__NetBSD__)
 #define OS_COLOR	ORANGE
 #elif defined(__OpenBSD__)
@@ -66,6 +70,7 @@
 #else
 #define OS_COLOR	RED
 #endif
+
 #define KELVIN_OFFSET	273.15
 #define LABEL_WIDTH	12
 
@@ -90,6 +95,7 @@ static void
 cpr(const char *fld, const char *clr, const char *fmt, ...)
 {
 	va_list ap;
+
 	if (color_flag)
 		printf("%s", label_c != NULL ? label_c : clr);
 
@@ -120,6 +126,7 @@ static void
 sqz(char *s)
 {
 	char *p, *q;
+
 	for (p = q = s; *p != '\0'; p++) {
 		if (*p == ' ' || *p == '\t') {
 			*q++ = ' ';
@@ -139,6 +146,7 @@ static void
 getsysctlbyname(const char *name, void *op, size_t osz)
 {
 	size_t sz = osz;
+
 	if (sysctlbyname(name, op, &sz, NULL, 0) == -1)
 		err(1, "sysctlbyname(%s)", name);
 	if (sz != osz)
@@ -183,6 +191,7 @@ parse_print_list(char *arg)
 {
 	unsigned int flags = 0;
 	char *p;
+
 	while ((p = strsep(&arg, ",")) != NULL) {
 		if (strcmp(p, "sysinfo") == 0)
 			flags |= PRINT_SYSINFO;
@@ -226,11 +235,197 @@ get_shell(void)
 	cpr("Shell", OS_COLOR, "%s", shell);
 }
 
+/*
+ * Retrieve process information using the native BSD sysctl interface.
+ */
+static int
+get_procinfo(pid_t pid, char *name, size_t namesz, pid_t *ppid)
+{
+	size_t sz;
+
+#if defined(__NetBSD__)
+	struct kinfo_proc2 kp;
+	int mib[] = {
+		CTL_KERN, KERN_PROC2, KERN_PROC_PID,
+		(int)pid, sizeof(kp), 1
+	};
+
+	sz = sizeof(kp);
+	if (sysctl(mib, 6, &kp, &sz, NULL, 0) == -1 ||
+	    sz != sizeof(kp))
+		return -1;
+
+	snprintf(name, namesz, "%s", kp.p_comm);
+	*ppid = kp.p_ppid;
+
+#elif defined(__OpenBSD__)
+	struct kinfo_proc kp;
+	int mib[] = {
+		CTL_KERN, KERN_PROC, KERN_PROC_PID,
+		(int)pid, sizeof(kp), 1
+	};
+
+	sz = sizeof(kp);
+	if (sysctl(mib, 6, &kp, &sz, NULL, 0) == -1 ||
+	    sz != sizeof(kp))
+		return -1;
+
+	snprintf(name, namesz, "%s", kp.p_comm);
+	*ppid = kp.p_ppid;
+
+#elif defined(__DragonFly__)
+	struct kinfo_proc kp;
+	int mib[] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)pid };
+
+	sz = sizeof(kp);
+	if (sysctl(mib, 4, &kp, &sz, NULL, 0) == -1 ||
+	    sz != sizeof(kp))
+		return -1;
+
+	snprintf(name, namesz, "%s", kp.kp_comm);
+	*ppid = kp.kp_ppid;
+
+#elif defined(__FreeBSD__) || defined(__MidnightBSD__)
+	struct kinfo_proc kp;
+	int mib[] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)pid };
+
+	sz = sizeof(kp);
+	if (sysctl(mib, 4, &kp, &sz, NULL, 0) == -1 ||
+	    sz != sizeof(kp))
+		return -1;
+
+	snprintf(name, namesz, "%s", kp.ki_comm);
+	*ppid = kp.ki_ppid;
+#endif
+
+	return 0;
+}
+
 static void
 get_term(void)
 {
+	char name[BUFSIZ];
 	const char *term;
-	if ((term = getenv("TERM")) == NULL || *term == '\0')
+	pid_t pid, ppid;
+	int i;
+
+	/*
+	 * Walk the parent-process chain. The nearest recognized
+	 * terminal process takes precedence over inherited environment
+	 * variables.
+	 */
+	pid = getppid();
+	for (i = 0; i < 32 && pid > 1; i++) {
+		if (get_procinfo(pid, name, sizeof(name), &ppid) == -1)
+			break;
+
+		if (strcmp(name, "xterm") == 0) {
+			term = "XTerm";
+			goto done;
+		}
+		if (strcmp(name, "urxvt") == 0) {
+			term = "rxvt-unicode";
+			goto done;
+		}
+		if (strcmp(name, "st") == 0) {
+			term = "st";
+			goto done;
+		}
+		if (strcmp(name, "alacritty") == 0) {
+			term = "Alacritty";
+			goto done;
+		}
+		if (strcmp(name, "xfce4-terminal") == 0) {
+			term = "XFCE Terminal";
+			goto done;
+		}
+		if (strcmp(name, "konsole") == 0) {
+			term = "Konsole";
+			goto done;
+		}
+		if (strcmp(name, "kitty") == 0) {
+			term = "kitty";
+			goto done;
+		}
+		if (strcmp(name, "wezterm-gui") == 0 ||
+		    strcmp(name, "wezterm") == 0) {
+			term = "WezTerm";
+			goto done;
+		}
+		if (strcmp(name, "gnome-terminal-server") == 0 ||
+		    strcmp(name, "gnome-terminal-") == 0) {
+			term = "GNOME Terminal";
+			goto done;
+		}
+		if (strncmp(name, "tmux", 4) == 0 &&
+		    (name[4] == '\0' || name[4] == ':')) {
+			term = "tmux";
+			goto done;
+		}
+		if (strcmp(name, "screen") == 0 ||
+		    strcmp(name, "SCREEN") == 0) {
+			term = "GNU Screen";
+			goto done;
+		}
+
+		if (ppid <= 1 || ppid == pid)
+			break;
+		pid = ppid;
+	}
+
+	/*
+	 * Environment markers are fallbacks: they can be inherited
+	 * by child processes running inside another terminal.
+	 */
+	if ((term = getenv("TMUX")) != NULL && *term != '\0') {
+		term = "tmux";
+		goto done;
+	}
+	if ((term = getenv("STY")) != NULL && *term != '\0') {
+		term = "GNU Screen";
+		goto done;
+	}
+	if ((term = getenv("XTERM_VERSION")) != NULL && *term != '\0') {
+		term = "XTerm";
+		goto done;
+	}
+	if ((term = getenv("KONSOLE_VERSION")) != NULL &&
+	    *term != '\0') {
+		term = "Konsole";
+		goto done;
+	}
+	if (((term = getenv("KITTY_PID")) != NULL && *term != '\0') ||
+	    ((term = getenv("KITTY_INSTALLATION_DIR")) != NULL &&
+	    *term != '\0')) {
+		term = "kitty";
+		goto done;
+	}
+	if ((term = getenv("WEZTERM_PANE")) != NULL && *term != '\0') {
+		term = "WezTerm";
+		goto done;
+	}
+	if (((term = getenv("GNOME_TERMINAL_SCREEN")) != NULL &&
+	    *term != '\0') ||
+	    ((term = getenv("GNOME_TERMINAL_SERVICE")) != NULL &&
+	    *term != '\0')) {
+		term = "GNOME Terminal";
+		goto done;
+	}
+
+	/*
+	 * Fall back to the terminal device. This also covers wscons,
+	 * virtual consoles, serial terminals and pseudo-terminals.
+	 */
+	term = NULL;
+	if (isatty(STDOUT_FILENO))
+		term = ttyname(STDOUT_FILENO);
+	if (term == NULL && isatty(STDIN_FILENO))
+		term = ttyname(STDIN_FILENO);
+	if (term == NULL && isatty(STDERR_FILENO))
+		term = ttyname(STDERR_FILENO);
+
+done:
+	if (term == NULL || *term == '\0')
 		return;
 
 	cpr("Terminal", OS_COLOR, "%s", term);
@@ -279,7 +474,7 @@ get_cpu(void)
 static void
 get_cores(void)
 {
-/* Discover online cpu count. */
+	/* Discover online CPU count. */
 	long nmax;
 #ifndef __OpenBSD__
 	long ncpu;
@@ -301,11 +496,12 @@ get_cores(void)
 
 	cpr("Cores", OS_COLOR, CPU_ONLINE_FMT, ncpu, nmax);
 
-	/* Return cpu core temperature. */
+	/* Return CPU core temperatures. */
 #if defined(__FreeBSD__) || defined(__MidnightBSD__) || \
     defined(__DragonFly__)
 	char buf[BUFSIZ];
 	size_t sz;
+
 	for (int i = 0; i < ncpu; i++) {
 		int temp;
 
@@ -315,10 +511,12 @@ get_cores(void)
 			continue;
 		if (sz != sizeof(temp))
 			continue;
+
 		print_arrow();
 		printf("Core [%d]: %.1f °C\n", i + 1,
 		    (temp * 0.1) - KELVIN_OFFSET);
 	}
+
 /* OpenBSD reports sensor temperatures in microkelvin. */
 #elif defined(__OpenBSD__)
 	struct sensordev dev;
@@ -350,6 +548,7 @@ get_cores(void)
 			mib[3] = SENSOR_TEMP;
 			mib[4] = j;
 			sz = sizeof(sensors);
+
 			if (sysctl(mib, 5, &sensors, &sz, NULL, 0) == -1)
 				continue;
 			if (sz != sizeof(sensors))
@@ -357,11 +556,13 @@ get_cores(void)
 			if (sensors.flags & (SENSOR_FINVALID |
 			    SENSOR_FUNKNOWN))
 				continue;
+
 			print_arrow();
 			printf("CPU [%d]: %.1f °C\n", ++ncore,
 			    (double)(sensors.value - 273150000LL) / 1e6);
 		}
 	}
+
 /* Read CPU temperatures from envsys. */
 #elif defined(__NetBSD__)
 	prop_dictionary_t dict;
@@ -381,6 +582,7 @@ get_cores(void)
 	(void)close(fd);
 	if (error != 0)
 		errx(1, "ENVSYS_GETDICTIONARY: %s", strerror(error));
+
 	iter = prop_dictionary_iterator(dict);
 	if (iter == NULL)
 		errx(1, "prop_dictionary_iterator");
@@ -397,6 +599,7 @@ get_cores(void)
 		while ((sensor = prop_object_iterator_next(siter)) != NULL) {
 			if (prop_object_type(sensor) != PROP_TYPE_DICTIONARY)
 				continue;
+
 			obj = prop_dictionary_get(sensor, "description");
 			if (prop_object_type(obj) != PROP_TYPE_STRING)
 				continue;
@@ -414,6 +617,7 @@ get_cores(void)
 				p++;
 			if (strcmp(p, " temperature") != 0)
 				continue;
+
 			obj = prop_dictionary_get(sensor, "type");
 			if (prop_object_type(obj) != PROP_TYPE_STRING ||
 			    !prop_string_equals_string(obj, "Temperature"))
@@ -429,6 +633,7 @@ get_cores(void)
 			obj = prop_dictionary_get(sensor, "cur-value");
 			if (prop_object_type(obj) != PROP_TYPE_NUMBER)
 				continue;
+
 			temp = prop_number_signed_value(obj) / 1e6 - 273.15;
 
 			print_arrow();
@@ -485,6 +690,7 @@ get_packages(void)
 	f = popen(cmd, "r");
 	if (f == NULL)
 		err(1, "popen");
+
 	while ((ch = fgetc(f)) != EOF) {
 		if (ch == '\n') {
 			npkg++;
@@ -512,6 +718,7 @@ get_uptime(void)
 	long up, days, hours, mins;
 #ifdef __OpenBSD__
 	int mib[] = { CTL_KERN, KERN_BOOTTIME };
+
 	if (getsysctl(mib, nitems(mib), &boot, sizeof(boot)) !=
 	    sizeof(boot))
 		errx(1, "unexpected size returned by sysctl");
@@ -544,6 +751,7 @@ get_memory(void)
 		errx(1, "invalid page size");
 
 	pagesize = pagesz;
+
 /* FreeBSD-family systems account for inactive pages and buffer space. */
 #if defined(__FreeBSD__) || defined(__DragonFly__) || \
     defined(__MidnightBSD__)
@@ -558,6 +766,7 @@ get_memory(void)
 	getsysctlbyname("vm.stats.vm.v_free_count",
 	    &pagecount, sizeof(pagecount));
 	freecount = pagecount;
+
 	getsysctlbyname("vm.stats.vm.v_inactive_count",
 	    &pagecount, sizeof(pagecount));
 	inactivecount = pagecount;
@@ -591,6 +800,7 @@ get_memory(void)
 	struct uvmexp vm;
 	int mib[] = { CTL_VM, VM_UVMEXP };
 #endif
+
 	if (getsysctl(mib, 2, &vm, sizeof(vm)) != sizeof(vm))
 		errx(1, "unexpected size returned by sysctl");
 
@@ -667,6 +877,7 @@ get_sysinfo(void)
 
 	if (uname(&un) == -1)
 		err(1, "uname");
+
 	cpr("OS", OS_COLOR, "%s", un.sysname);
 	cpr("Release", OS_COLOR, "%s", un.release);
 	cpr("Arch", OS_COLOR, "%s", un.machine);
@@ -684,6 +895,7 @@ _Noreturn static void
 usage(int status)
 {
 	FILE *out = status == EXIT_SUCCESS ? stdout : stderr;
+
 	fprintf(out, "usage: %s [-h|-n|-v] [-a left|right] "
 	    "[-f mountpoint] [-p sections] [-c color]\n"
 	    "   -h          Show this help text\n"
@@ -737,6 +949,7 @@ main(int argc, char **argv)
 			usage(EXIT_FAILURE);
 		}
 	}
+
 	if (optind != argc)
 		usage(EXIT_FAILURE);
 
