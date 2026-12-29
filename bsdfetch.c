@@ -458,7 +458,6 @@ get_cpu(void)
 static void
 get_cores(void)
 {
-	/* Discover online CPU count. */
 	long nmax;
 #ifndef __OpenBSD__
 	long ncpu;
@@ -480,7 +479,6 @@ get_cores(void)
 	cpr("Cores", OS_COLOR, "%llu of %llu processors online",
 	    (unsigned long long)ncpu, (unsigned long long)nmax);
 
-	/* Return CPU core temperatures. */
 #if defined(__FreeBSD__) || defined(__MidnightBSD__) || \
     defined(__DragonFly__)
 	char buf[BUFSIZ];
@@ -779,7 +777,7 @@ get_memory(void)
 
 /* NetBSD and OpenBSD report memory usage through UVM statistics. */
 #elif defined(__NetBSD__) || defined(__OpenBSD__)
-	unsigned long long usedpages, inactivepages, physpages;
+	unsigned long long usedpages, physpages;
 #ifdef __NetBSD__
 	struct uvmexp_sysctl vm;
 	int mib[] = { CTL_VM, VM_UVMEXP2 };
@@ -787,29 +785,36 @@ get_memory(void)
 	struct uvmexp vm;
 	int mib[] = { CTL_VM, VM_UVMEXP };
 #endif
-
 	if (getsysctl(mib, 2, &vm, sizeof(vm)) != sizeof(vm))
 		errx(1, "unexpected size returned by sysctl");
 
-	if (vm.npages < 0 || vm.active < 0 ||
-	    vm.inactive < 0 || vm.wired < 0)
+	if (vm.npages < 0 || vm.free < 0)
 		errx(1, "negative memory page counter");
 
-	usedpages = vm.active;
-	physpages = vm.npages;
-	inactivepages = vm.inactive;
+	physpages = (unsigned long long)vm.npages;
 
-	if (usedpages > ULLONG_MAX - inactivepages)
-		errx(1, "used page counter overflow");
+#ifdef __NetBSD__
+	if (vm.active < 0 || vm.wired < 0 || vm.paging < 0)
+		errx(1, "negative memory page counter");
 
-	usedpages += inactivepages;
+	usedpages = (unsigned long long)vm.active;
+
 	if (usedpages > ULLONG_MAX - (unsigned long long)vm.wired)
 		errx(1, "used page counter overflow");
+	usedpages += (unsigned long long)vm.wired;
 
-	usedpages += vm.wired;
+	if (usedpages > ULLONG_MAX - (unsigned long long)vm.paging)
+		errx(1, "used page counter overflow");
+	usedpages += (unsigned long long)vm.paging;
 
 	if (usedpages > physpages)
 		errx(1, "used memory exceeds physical memory");
+#else
+	if ((unsigned long long)vm.free > physpages)
+		errx(1, "free memory exceeds physical memory");
+
+	usedpages = physpages - (unsigned long long)vm.free;
+#endif
 
 	if (physpages > ULLONG_MAX / pagesize ||
 	    usedpages > ULLONG_MAX / pagesize)
