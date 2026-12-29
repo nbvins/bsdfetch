@@ -202,6 +202,8 @@ parse_print_list(char *arg)
 			flags |= PRINT_UPTIME;
 		else if (strcmp(p, "memory") == 0)
 			flags |= PRINT_MEMORY;
+		else if (strcmp(p, "disk") == 0)
+        		flags |= PRINT_DISK;
 		else if (strcmp(p, "loadavg") == 0)
 			flags |= PRINT_LOADAVG;
 		else if (strcmp(p, "cpu") == 0)
@@ -1037,7 +1039,6 @@ main(int argc, char **argv)
 		get_memory();
 	if (flags & PRINT_DISK)
 		get_disk(mountpoint);
-
 	if (flags & PRINT_CPU)
 		get_cpu();
 	if (flags & PRINT_LOADAVG)
