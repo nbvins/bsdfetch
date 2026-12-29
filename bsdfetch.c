@@ -405,7 +405,7 @@ get_term(void)
 		goto done;
 	}
 
-	/ * Fall back to the terminal device. */
+	/* Fall back to the terminal device. */
 	term = NULL;
 	if (isatty(STDOUT_FILENO))
 		term = ttyname(STDOUT_FILENO);
@@ -849,15 +849,89 @@ get_disk(const char *mountpoint)
 }
 
 static void
-get_hostname(void)
+get_host(void)
 {
-	char buf[BUFSIZ];
+	char vendor[BUFSIZ], product[BUFSIZ], buf[BUFSIZ];
+	const char *host = NULL;
+	size_t sz;
 
-	if (gethostname(buf, sizeof(buf)) == -1)
-		err(1, "gethostname");
-	buf[sizeof(buf) - 1] = '\0';
+	vendor[0] = '\0';
+	product[0] = '\0';
 
-	cpr("Host", OS_COLOR, "%s", buf);
+#if defined(__NetBSD__)
+	sz = sizeof(product);
+	if (sysctlbyname("machdep.dmi.system-version", product,
+	    &sz, NULL, 0) == 0 && sz > 0 && sz < sizeof(product)) {
+		product[sz] = '\0';
+	} else
+		product[0] = '\0';
+
+	if (product[0] == '\0') {
+		sz = sizeof(product);
+		if (sysctlbyname("machdep.dmi.system-product", product,
+		    &sz, NULL, 0) == 0 && sz > 0 && sz < sizeof(product))
+			product[sz] = '\0';
+		else
+			product[0] = '\0';
+	}
+
+	sz = sizeof(vendor);
+	if (sysctlbyname("machdep.dmi.system-vendor", vendor,
+	    &sz, NULL, 0) == 0 && sz > 0 && sz < sizeof(vendor))
+		vendor[sz] = '\0';
+	else
+		vendor[0] = '\0';
+
+#elif defined(__OpenBSD__)
+	int mib[2] = { CTL_HW, HW_VENDOR };
+
+	sz = sizeof(vendor);
+	if (sysctl(mib, 2, vendor, &sz, NULL, 0) == 0 &&
+	    sz > 0 && sz < sizeof(vendor))
+		vendor[sz] = '\0';
+	else
+		vendor[0] = '\0';
+
+	mib[1] = HW_PRODUCT;
+	sz = sizeof(product);
+	if (sysctl(mib, 2, product, &sz, NULL, 0) == 0 &&
+	    sz > 0 && sz < sizeof(product))
+		product[sz] = '\0';
+	else
+		product[0] = '\0';
+
+#elif defined(__FreeBSD__) || defined(__MidnightBSD__)
+	if (kenv(KENV_GET, "smbios.system.maker",
+	    vendor, sizeof(vendor)) == -1)
+		vendor[0] = '\0';
+	else
+		vendor[sizeof(vendor) - 1] = '\0';
+
+	if (kenv(KENV_GET, "smbios.system.product",
+	    product, sizeof(product)) == -1)
+		product[0] = '\0';
+	else
+		product[sizeof(product) - 1] = '\0';
+
+#elif defined(__DragonFly__)
+	sz = sizeof(product);
+	if (sysctlbyname("hw.model", product, &sz, NULL, 0) == 0 &&
+	    sz > 0 && sz < sizeof(product))
+		product[sz] = '\0';
+	else
+		product[0] = '\0';
+#endif
+
+	if (vendor[0] != '\0' && product[0] != '\0') {
+		snprintf(buf, sizeof(buf), "%s %s", vendor, product);
+		host = buf;
+	} else if (product[0] != '\0')
+		host = product;
+	else if (vendor[0] != '\0')
+		host = vendor;
+
+	if (host != NULL)
+		cpr("Host", OS_COLOR, "%s", host);
 }
 
 static void
@@ -945,7 +1019,7 @@ main(int argc, char **argv)
 
 	if (flags & PRINT_SYSINFO) {
 		get_sysinfo();
-		get_hostname();
+		get_host();
 	}
 	if (flags & PRINT_USER) {
 		get_user();
