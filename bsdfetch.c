@@ -98,7 +98,6 @@ cpr(const char *fld, const char *clr, const char *fmt, ...)
 		printf("%s", label_c != NULL ? label_c : clr);
 
 	printf(align_right ? "%*s" : "%-*s", LABEL_WIDTH, fld);
-
 	if (color_flag)
 		printf("%s", CEND);
 	printf(": ");
@@ -151,7 +150,6 @@ getsysctlbyname(const char *name, void *op, size_t osz)
 		errno = EIO;
 		return -1;
 	}
-
 	return 0;
 }
 #endif
@@ -438,9 +436,6 @@ get_cpu(void)
 	size_t sz;
 #ifdef __OpenBSD__
 	int model_mib[] = { CTL_HW, HW_MODEL };
-#endif
-
-#ifdef __OpenBSD__
 	sz = getsysctl(model_mib, 2, buf, sizeof(buf));
 #else
 	sz = sizeof(buf);
