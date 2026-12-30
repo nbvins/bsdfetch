@@ -474,22 +474,20 @@ get_cpu(void)
 static void
 get_cores(void)
 {
-	long nmax;
-#ifndef __OpenBSD__
-	long ncpu;
+	long ncpu, nmax;
+#ifdef __OpenBSD__
+	int mib[] = { CTL_HW, HW_NCPUONLINE };
+	int count;
 
-	ncpu = sysconf(_SC_NPROCESSORS_ONLN);
-	if (ncpu <= 0)
+	if (getsysctl(mib, 2, &count, sizeof(count)) != sizeof(count))
 		return;
+	ncpu = count;
 #else
-	int ncpu;
-	int c_mib[] = { CTL_HW, HW_NCPUONLINE };
+	ncpu = sysconf(_SC_NPROCESSORS_ONLN);
+#endif
 
-	if (getsysctl(c_mib, 2, &ncpu, sizeof(ncpu)) != sizeof(ncpu))
-		return;
 	if (ncpu <= 0)
 		return;
-#endif
 
 	nmax = sysconf(_SC_NPROCESSORS_CONF);
 	if (nmax < ncpu)
@@ -497,15 +495,23 @@ get_cores(void)
 
 	cpr("Cores", OS_COLOR, "%llu of %llu processors online",
 	    (unsigned long long)ncpu, (unsigned long long)nmax);
+}
 
+static void
+get_cpu_temp(void)
+{
 #if defined(__FreeBSD__) || defined(__MidnightBSD__) || \
     defined(__DragonFly__)
 	char buf[BUFSIZ];
 	size_t sz;
+	long ncpu;
+	int i, temp;
 
-	for (int i = 0; i < ncpu; i++) {
-		int temp;
+	ncpu = sysconf(_SC_NPROCESSORS_ONLN);
+	if (ncpu <= 0)
+		return;
 
+	for (i = 0; i < ncpu; i++) {
 		sz = sizeof(temp);
 		snprintf(buf, sizeof(buf), "dev.cpu.%d.temperature", i);
 		if (sysctlbyname(buf, &temp, &sz, NULL, 0) == -1)
@@ -1085,8 +1091,10 @@ main(int argc, char **argv)
 		get_cpu();
 	if (flags & PRINT_LOADAVG)
 		get_loadavg();
-	if (flags & PRINT_CPU)
+	if (flags & PRINT_CPU) {
 		get_cores();
+		get_cpu_temp();
+	}
 
 	if (fflush(stdout) == EOF || ferror(stdout))
 		return EXIT_FAILURE;
