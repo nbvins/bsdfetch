@@ -241,10 +241,6 @@ static int
 get_procinfo(pid_t pid, char *name, size_t namesz, pid_t *ppid)
 {
 	size_t sz;
-
-	if (pid <= 0 || name == NULL || namesz == 0 || ppid == NULL)
-		return -1;
-
 #if defined(__NetBSD__)
 	struct kinfo_proc2 kp;
 	int mib[] = {
@@ -257,15 +253,14 @@ get_procinfo(pid_t pid, char *name, size_t namesz, pid_t *ppid)
 		CTL_KERN, KERN_PROC, KERN_PROC_PID,
 		(int)pid, sizeof(kp), 1
 	};
-#elif defined(__DragonFly__)
+#elif defined(__DragonFly__) || defined(__FreeBSD__) || \
+    defined(__MidnightBSD__)
 	struct kinfo_proc kp;
 	int mib[] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)pid };
-#elif defined(__FreeBSD__) || defined(__MidnightBSD__)
-	struct kinfo_proc kp;
-	int mib[] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)pid };
-#else
-#error Unsupported BSD variant
 #endif
+
+	if (pid <= 0 || name == NULL || namesz == 0 || ppid == NULL)
+		return -1;
 
 	sz = sizeof(kp);
 	if (sysctl(mib, sizeof(mib) / sizeof(mib[0]),
@@ -439,27 +434,18 @@ get_cpu(void)
 	size_t sz;
 #ifdef __OpenBSD__
 	int model_mib[] = { CTL_HW, HW_MODEL };
+
 	sz = getsysctl(model_mib, 2, buf, sizeof(buf));
 #else
 	sz = sizeof(buf);
-	if (getsysctlbyname("machdep.cpu_brand", buf, sizeof(buf)) == -1) {
+	if (sysctlbyname("machdep.cpu_brand", buf, &sz,
+	    NULL, 0) == -1) {
 		sz = sizeof(buf);
-		if (getsysctlbyname("hw.model", buf, sizeof(buf)) == -1)
-			return;
-
-		/*
-		 * sysctlbyname() updates the supplied size.  Fetch the
-		 * actual size separately for the fallback value.
-		 */
-		if (sysctlbyname("hw.model", buf, &sz, NULL, 0) == -1)
-			return;
-	} else {
-		if (sysctlbyname("machdep.cpu_brand", buf, &sz,
+		if (sysctlbyname("hw.model", buf, &sz,
 		    NULL, 0) == -1)
 			return;
 	}
 #endif
-
 	if (sz == 0 || sz >= sizeof(buf))
 		return;
 
@@ -669,7 +655,7 @@ get_loadavg(void)
 	double lavg[3];
 
 	if (getloadavg(lavg, 3) != 3)
-		err(1, "getloadavg");
+		return;
 
 	cpr("Load", OS_COLOR, "%.2f, %.2f, %.2f",
 	    lavg[0], lavg[1], lavg[2]);
