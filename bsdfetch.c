@@ -657,20 +657,12 @@ static void
 get_loadavg(void)
 {
 	double lavg[3];
-	long ncpu;
 
 	if (getloadavg(lavg, 3) != 3)
-		return;
+		err(1, "getloadavg");
 
-	ncpu = sysconf(_SC_NPROCESSORS_ONLN);
-	if (ncpu <= 0)
-		return;
-
-	cpr("Load/CPU", OS_COLOR,
-	    "%.2f, 5m %.2f, 15m %.2f",
-	    lavg[0] / ncpu,
-	    lavg[1] / ncpu,
-	    lavg[2] / ncpu);
+	cpr("Load", OS_COLOR, "%.2f, %.2f, %.2f",
+	    lavg[0], lavg[1], lavg[2]);
 }
 
 static void
@@ -743,7 +735,7 @@ get_uptime(void)
 	if (now - boot.tv_sec > LONG_MAX - 30)
 		return;
 
-	up = (long)(now - boot.tv_sec + 30);
+	up = (long)(now - boot.tv_sec);
 	days = up / 86400;
 	hours = (up / 3600) % 24;
 	mins = (up / 60) % 60;
