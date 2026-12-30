@@ -251,56 +251,65 @@ get_procinfo(pid_t pid, char *name, size_t namesz, pid_t *ppid)
 		CTL_KERN, KERN_PROC2, KERN_PROC_PID,
 		(int)pid, sizeof(kp), 1
 	};
-
-	sz = sizeof(kp);
-	if (sysctl(mib, sizeof(mib) / sizeof(mib[0]),
-	    &kp, &sz, NULL, 0) == -1 || sz != sizeof(kp))
-		return -1;
-
-	snprintf(name, namesz, "%s", kp.p_comm);
-	*ppid = kp.p_ppid;
-
 #elif defined(__OpenBSD__)
 	struct kinfo_proc kp;
 	int mib[] = {
 		CTL_KERN, KERN_PROC, KERN_PROC_PID,
 		(int)pid, sizeof(kp), 1
 	};
-
-	sz = sizeof(kp);
-	if (sysctl(mib, sizeof(mib) / sizeof(mib[0]),
-	    &kp, &sz, NULL, 0) == -1 || sz != sizeof(kp))
-		return -1;
-
-	snprintf(name, namesz, "%s", kp.p_comm);
-	*ppid = kp.p_ppid;
-
 #elif defined(__DragonFly__)
 	struct kinfo_proc kp;
 	int mib[] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)pid };
-
-	sz = sizeof(kp);
-	if (sysctl(mib, sizeof(mib) / sizeof(mib[0]),
-	    &kp, &sz, NULL, 0) == -1 || sz != sizeof(kp))
-		return -1;
-
-	snprintf(name, namesz, "%s", kp.kp_comm);
-	*ppid = kp.kp_ppid;
-
 #elif defined(__FreeBSD__) || defined(__MidnightBSD__)
 	struct kinfo_proc kp;
 	int mib[] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)pid };
+#else
+#error Unsupported BSD variant
+#endif
 
 	sz = sizeof(kp);
 	if (sysctl(mib, sizeof(mib) / sizeof(mib[0]),
 	    &kp, &sz, NULL, 0) == -1 || sz != sizeof(kp))
 		return -1;
 
+#if defined(__NetBSD__) || defined(__OpenBSD__)
+	if (kp.p_pid != pid)
+		return -1;
+	snprintf(name, namesz, "%s", kp.p_comm);
+	*ppid = kp.p_ppid;
+#elif defined(__DragonFly__)
+	if (kp.kp_pid != pid)
+		return -1;
+	snprintf(name, namesz, "%s", kp.kp_comm);
+	*ppid = kp.kp_ppid;
+#else
+	if (kp.ki_pid != pid)
+		return -1;
 	snprintf(name, namesz, "%s", kp.ki_comm);
 	*ppid = kp.ki_ppid;
 #endif
 
 	return 0;
+}
+
+static const char *
+get_tty(void)
+{
+	const char *tty;
+
+	if (isatty(STDOUT_FILENO) &&
+	    (tty = ttyname(STDOUT_FILENO)) != NULL)
+		return tty;
+
+	if (isatty(STDIN_FILENO) &&
+	    (tty = ttyname(STDIN_FILENO)) != NULL)
+		return tty;
+
+	if (isatty(STDERR_FILENO) &&
+	    (tty = ttyname(STDERR_FILENO)) != NULL)
+		return tty;
+
+	return NULL;
 }
 
 static const char *
@@ -401,13 +410,7 @@ get_term(void)
 	}
 
 	/* Fall back to the terminal device. */
-	term = NULL;
-	if (isatty(STDOUT_FILENO))
-		term = ttyname(STDOUT_FILENO);
-	if (term == NULL && isatty(STDIN_FILENO))
-		term = ttyname(STDIN_FILENO);
-	if (term == NULL && isatty(STDERR_FILENO))
-		term = ttyname(STDERR_FILENO);
+	term = get_tty();
 
 done:
 	if (term == NULL || *term == '\0')
