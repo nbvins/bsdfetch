@@ -7,12 +7,12 @@
  * copyright notice and this permission notice appear in all copies.
  *
  * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
- * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
- * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE
- * FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY
- * DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER
- * IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING
- * OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES AND FITNESS.
+ * IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT,
+ * OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF
+ * USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+ * TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+ * PERFORMANCE OF THIS SOFTWARE.
  */
 #include <sys/types.h>
 #include <sys/sysctl.h>
@@ -28,7 +28,6 @@
 #if defined(__FreeBSD__) || defined(__MidnightBSD__)
 #include <kenv.h>
 #elif defined(__OpenBSD__)
-#include <errno.h>
 #include <sys/sensors.h>
 #include <uvm/uvm_extern.h>
 #elif defined(__NetBSD__)
@@ -38,6 +37,7 @@
 #include <uvm/uvm_extern.h>
 #endif
 
+#include <errno.h>
 #include <err.h>
 #include <limits.h>
 #include <paths.h>
@@ -137,22 +137,25 @@ sqz(char *s)
 	*q = '\0';
 }
 
-/* Read a sysctl value by name, exiting on error or size mismatch. */
+/* Read a sysctl value by name. */
 #ifndef __OpenBSD__
-static void
+static int
 getsysctlbyname(const char *name, void *op, size_t osz)
 {
 	size_t sz = osz;
 
 	if (sysctlbyname(name, op, &sz, NULL, 0) == -1)
-		err(1, "sysctlbyname(%s)", name);
-	if (sz != osz)
-		errx(1, "unexpected size returned by sysctlbyname(%s)",
-		    name);
+		return -1;
+	if (sz != osz) {
+		errno = EIO;
+		return -1;
+	}
+
+	return 0;
 }
 #endif
 
-/* Read a sysctl value by MIB, exiting on error. */
+/* Read a sysctl value by MIB. */
 #if defined(__NetBSD__) || defined(__OpenBSD__)
 static size_t
 getsysctl(const int *mib, u_int miblen, void *op, size_t osz)
@@ -160,7 +163,7 @@ getsysctl(const int *mib, u_int miblen, void *op, size_t osz)
 	size_t sz = osz;
 
 	if (sysctl(mib, miblen, op, &sz, NULL, 0) == -1)
-		err(1, "sysctl");
+		return 0;
 
 	return sz;
 }
@@ -203,13 +206,11 @@ parse_print_list(char *arg)
 		else if (strcmp(p, "memory") == 0)
 			flags |= PRINT_MEMORY;
 		else if (strcmp(p, "disk") == 0)
-        		flags |= PRINT_DISK;
+			flags |= PRINT_DISK;
 		else if (strcmp(p, "loadavg") == 0)
 			flags |= PRINT_LOADAVG;
 		else if (strcmp(p, "cpu") == 0)
 			flags |= PRINT_CPU;
-		else if (strcmp(p, "disk") == 0)
-			flags |= PRINT_DISK;
 		else
 			errx(1, "unknown section: %s", p);
 	}
@@ -224,8 +225,9 @@ get_shell(void)
 
 	if ((shell = getenv("SHELL")) == NULL || *shell == '\0') {
 		if ((pw = getpwuid(getuid())) == NULL)
-			errx(1, "getpwuid");
-		shell = pw->pw_shell;
+			shell = _PATH_BSHELL;
+		else
+			shell = pw->pw_shell;
 		if (shell == NULL || *shell == '\0')
 			shell = _PATH_BSHELL;
 	}
@@ -419,11 +421,13 @@ static void
 get_user(void)
 {
 	struct passwd *pw;
+	uid_t uid;
 
-	if ((pw = getpwuid(getuid())) == NULL)
-		errx(1, "unknown uid %u", getuid());
-
-	cpr("User", OS_COLOR, "%s", pw->pw_name);
+	uid = getuid();
+	if ((pw = getpwuid(uid)) != NULL && pw->pw_name != NULL)
+		cpr("User", OS_COLOR, "%s", pw->pw_name);
+	else
+		cpr("User", OS_COLOR, "%u", (unsigned int)uid);
 }
 
 static void
@@ -439,15 +443,26 @@ get_cpu(void)
 	sz = getsysctl(model_mib, 2, buf, sizeof(buf));
 #else
 	sz = sizeof(buf);
-	if (sysctlbyname("machdep.cpu_brand", buf, &sz, NULL, 0) == -1) {
+	if (getsysctlbyname("machdep.cpu_brand", buf, sizeof(buf)) == -1) {
 		sz = sizeof(buf);
+		if (getsysctlbyname("hw.model", buf, sizeof(buf)) == -1)
+			return;
+
+		/*
+		 * sysctlbyname() updates the supplied size.  Fetch the
+		 * actual size separately for the fallback value.
+		 */
 		if (sysctlbyname("hw.model", buf, &sz, NULL, 0) == -1)
-			err(1, "sysctl(hw.model)");
+			return;
+	} else {
+		if (sysctlbyname("machdep.cpu_brand", buf, &sz,
+		    NULL, 0) == -1)
+			return;
 	}
 #endif
 
-	if (sz >= sizeof(buf))
-		errx(1, "CPU brand string too large");
+	if (sz == 0 || sz >= sizeof(buf))
+		return;
 
 	buf[sz] = '\0';
 	sqz(buf);
@@ -463,19 +478,22 @@ get_cores(void)
 	long ncpu;
 
 	ncpu = sysconf(_SC_NPROCESSORS_ONLN);
-	if (ncpu == -1)
-		err(1, "sysconf(_SC_NPROCESSORS_ONLN)");
+	if (ncpu <= 0)
+		return;
 #else
 	int ncpu;
 	int c_mib[] = { CTL_HW, HW_NCPUONLINE };
 
 	if (getsysctl(c_mib, 2, &ncpu, sizeof(ncpu)) != sizeof(ncpu))
-		errx(1, "unexpected size returned by sysctl");
+		return;
+	if (ncpu <= 0)
+		return;
 #endif
 
 	nmax = sysconf(_SC_NPROCESSORS_CONF);
-	if (nmax == -1)
-		err(1, "sysconf(_SC_NPROCESSORS_CONF)");
+	if (nmax < ncpu)
+		nmax = ncpu;
+
 	cpr("Cores", OS_COLOR, "%llu of %llu processors online",
 	    (unsigned long long)ncpu, (unsigned long long)nmax);
 
@@ -514,11 +532,10 @@ get_cores(void)
 		mib[2] = i;
 		sz = sizeof(dev);
 
-		if (sysctl(mib, 3, &dev, &sz, NULL, 0) == -1) {
-			if (errno == ENXIO || errno == ENOENT)
-				continue;
-			err(1, "sysctl(HW_SENSORS)");
-		}
+		if (sysctl(mib, 3, &dev, &sz, NULL, 0) == -1)
+			continue;
+		if (sz != sizeof(dev))
+			continue;
 		if (strncmp(dev.xname, "cpu", 3) != 0 &&
 		    strncmp(dev.xname, "kate", 4) != 0 &&
 		    strncmp(dev.xname, "km", 2) != 0 &&
@@ -555,19 +572,25 @@ get_cores(void)
 	double temp;
 	int fd, error, i = 0;
 
+	dict = NULL;
 	fd = open("/dev/sysmon", O_RDONLY);
 	if (fd == -1)
-		err(1, "open(/dev/sysmon)");
+		return;
 
 	error = prop_dictionary_recv_ioctl(fd, ENVSYS_GETDICTIONARY,
 	    &dict);
 	(void)close(fd);
-	if (error != 0)
-		errx(1, "ENVSYS_GETDICTIONARY: %s", strerror(error));
+	if (error != 0 || dict == NULL) {
+		if (dict != NULL)
+			prop_object_release(dict);
+		return;
+	}
 
 	iter = prop_dictionary_iterator(dict);
-	if (iter == NULL)
-		errx(1, "prop_dictionary_iterator");
+	if (iter == NULL) {
+		prop_object_release(dict);
+		return;
+	}
 
 	while ((obj = prop_object_iterator_next(iter)) != NULL) {
 		array = prop_dictionary_get_keysym(dict, obj);
@@ -576,7 +599,7 @@ get_cores(void)
 
 		siter = prop_array_iterator(array);
 		if (siter == NULL)
-			errx(1, "prop_array_iterator");
+			continue;
 
 		while ((sensor = prop_object_iterator_next(siter)) != NULL) {
 			if (prop_object_type(sensor) != PROP_TYPE_DICTIONARY)
@@ -637,13 +660,11 @@ get_loadavg(void)
 	long ncpu;
 
 	if (getloadavg(lavg, 3) != 3)
-		err(1, "getloadavg");
+		return;
 
 	ncpu = sysconf(_SC_NPROCESSORS_ONLN);
-	if (ncpu == -1)
-		err(1, "sysconf(_SC_NPROCESSORS_ONLN)");
-	if (ncpu == 0)
-		errx(1, "no online CPUs");
+	if (ncpu <= 0)
+		return;
 
 	cpr("Load/CPU", OS_COLOR,
 	    "%.2f, 5m %.2f, 15m %.2f",
@@ -671,7 +692,7 @@ get_packages(void)
 
 	f = popen(cmd, "r");
 	if (f == NULL)
-		err(1, "popen");
+		return;
 
 	while ((ch = fgetc(f)) != EOF) {
 		if (ch == '\n') {
@@ -686,12 +707,10 @@ get_packages(void)
 	read_error = ferror(f);
 	status = pclose(f);
 
-	if (status == -1)
-		err(1, "pclose");
-	if (read_error)
-		errx(1, "error reading package list");
+	if (status == -1 || read_error)
+		return;
 	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
-		errx(1, "%s failed", cmd);;
+		return;
 
 	cpr("Packages", OS_COLOR, "%zu", npkg);
 }
@@ -699,19 +718,32 @@ get_packages(void)
 static void
 get_uptime(void)
 {
+#ifdef __NetBSD__
+	struct timespec boot;
+#else
 	struct timeval boot;
+#endif
+	time_t now;
 	long up, days, hours, mins;
+
 #ifdef __OpenBSD__
 	int mib[] = { CTL_KERN, KERN_BOOTTIME };
 
 	if (getsysctl(mib, sizeof(mib) / sizeof(mib[0]),
 	    &boot, sizeof(boot)) != sizeof(boot))
-		errx(1, "unexpected size returned by sysctl");
+		return;
 #else
-	getsysctlbyname("kern.boottime", &boot, sizeof(boot));
+	if (getsysctlbyname("kern.boottime", &boot, sizeof(boot)) == -1)
+		return;
 #endif
 
-	up = (long)(time(NULL) - boot.tv_sec + 30);
+	now = time(NULL);
+	if (now == (time_t)-1 || boot.tv_sec <= 0 || boot.tv_sec > now)
+		return;
+	if (now - boot.tv_sec > LONG_MAX - 30)
+		return;
+
+	up = (long)(now - boot.tv_sec + 30);
 	days = up / 86400;
 	hours = (up / 3600) % 24;
 	mins = (up / 60) % 60;
@@ -730,10 +762,8 @@ get_memory(void)
 	long pagesz;
 
 	pagesz = sysconf(_SC_PAGESIZE);
-	if (pagesz == -1)
-		err(1, "sysconf(_SC_PAGESIZE)");
 	if (pagesz <= 0)
-		errx(1, "invalid page size");
+		return;
 
 	pagesize = pagesz;
 
@@ -745,33 +775,38 @@ get_memory(void)
 	u_long physmem;
 	long buf;
 
-	getsysctlbyname("hw.physmem", &physmem, sizeof(physmem));
+	if (getsysctlbyname("hw.physmem", &physmem,
+	    sizeof(physmem)) == -1)
+		return;
 	total = physmem;
 
-	getsysctlbyname("vm.stats.vm.v_free_count",
-	    &pagecount, sizeof(pagecount));
+	if (getsysctlbyname("vm.stats.vm.v_free_count",
+	    &pagecount, sizeof(pagecount)) == -1)
+		return;
 	freecount = pagecount;
 
-	getsysctlbyname("vm.stats.vm.v_inactive_count",
-	    &pagecount, sizeof(pagecount));
+	if (getsysctlbyname("vm.stats.vm.v_inactive_count",
+	    &pagecount, sizeof(pagecount)) == -1)
+		return;
 	inactivecount = pagecount;
 
-	getsysctlbyname("vfs.bufspace", &buf, sizeof(buf));
+	if (getsysctlbyname("vfs.bufspace", &buf, sizeof(buf)) == -1)
+		return;
 	if (buf < 0)
-		errx(1, "negative buffer space");
+		return;
 	bufspace = buf;
 
 	if (freecount > ULLONG_MAX - inactivecount)
-		errx(1, "free page counter overflow");
+		return;
 
 	freepages = freecount + inactivecount;
 
 	if (freepages > ULLONG_MAX / pagesize)
-		errx(1, "free memory calculation overflow");
+		return;
 
 	freebytes = freepages * pagesize;
 	if (freebytes > total || bufspace > total - freebytes)
-		errx(1, "free memory exceeds physical memory");
+		return;
 
 	used = total - freebytes - bufspace;
 
@@ -785,46 +820,50 @@ get_memory(void)
 	struct uvmexp vm;
 	int mib[] = { CTL_VM, VM_UVMEXP };
 #endif
+
 	if (getsysctl(mib, 2, &vm, sizeof(vm)) != sizeof(vm))
-		errx(1, "unexpected size returned by sysctl");
+		return;
 
 	if (vm.npages < 0 || vm.free < 0)
-		errx(1, "negative memory page counter");
+		return;
 
 	physpages = (unsigned long long)vm.npages;
 
 #ifdef __NetBSD__
 	if (vm.active < 0 || vm.wired < 0 || vm.paging < 0)
-		errx(1, "negative memory page counter");
+		return;
 
 	usedpages = (unsigned long long)vm.active;
 
 	if (usedpages > ULLONG_MAX - (unsigned long long)vm.wired)
-		errx(1, "used page counter overflow");
+		return;
 	usedpages += (unsigned long long)vm.wired;
 
 	if (usedpages > ULLONG_MAX - (unsigned long long)vm.paging)
-		errx(1, "used page counter overflow");
+		return;
 	usedpages += (unsigned long long)vm.paging;
 
 	if (usedpages > physpages)
-		errx(1, "used memory exceeds physical memory");
+		return;
 #else
 	if ((unsigned long long)vm.free > physpages)
-		errx(1, "free memory exceeds physical memory");
+		return;
 
 	usedpages = physpages - (unsigned long long)vm.free;
 #endif
 
 	if (physpages > ULLONG_MAX / pagesize ||
 	    usedpages > ULLONG_MAX / pagesize)
-		errx(1, "memory calculation overflow");
+		return;
 
 	total = physpages * pagesize;
 	used = usedpages * pagesize;
 #else
 #error Unsupported BSD variant
 #endif
+
+	if (total == 0)
+		return;
 
 	cpr("RAM", OS_COLOR, "%.2f%% (%llu MB / %llu MB)",
 	    (double)used / total * 100,
@@ -840,7 +879,7 @@ get_disk(const char *mountpoint)
 	long double total, used;
 
 	if (statvfs(mountpoint, &sv) == -1)
-		err(1, "statvfs: %s", mountpoint);
+		return;
 
 	/* Fall back to the preferred I/O block size. */
 	frsize = sv.f_frsize != 0 ? sv.f_frsize : sv.f_bsize;
@@ -950,7 +989,7 @@ get_sysinfo(void)
 	struct utsname un;
 
 	if (uname(&un) == -1)
-		err(1, "uname");
+		return;
 
 	cpr("OS", OS_COLOR, "%s", un.sysname);
 	cpr("Release", OS_COLOR, "%s", un.release);
@@ -1050,6 +1089,9 @@ main(int argc, char **argv)
 		get_loadavg();
 	if (flags & PRINT_CPU)
 		get_cores();
+
+	if (fflush(stdout) == EOF || ferror(stdout))
+		return EXIT_FAILURE;
 
 	return EXIT_SUCCESS;
 }
