@@ -32,6 +32,7 @@
 #include <uvm/uvm_extern.h>
 #elif defined(__NetBSD__)
 #include <fcntl.h>
+#include <strings.h>
 #include <sys/envsys.h>
 #include <prop/proplib.h>
 #include <uvm/uvm_extern.h>
@@ -594,7 +595,7 @@ get_cores(void)
 
 	while ((obj = prop_object_iterator_next(iter)) != NULL) {
 		array = prop_dictionary_get_keysym(dict, obj);
-		if (prop_object_type(array) != PROP_TYPE_ARRAY)
+		if (array == NULL || prop_object_type(array) != PROP_TYPE_ARRAY)
 			continue;
 
 		siter = prop_array_iterator(array);
@@ -606,37 +607,42 @@ get_cores(void)
 				continue;
 
 			obj = prop_dictionary_get(sensor, "description");
-			if (prop_object_type(obj) != PROP_TYPE_STRING)
+			if (obj == NULL ||
+			    prop_object_type(obj) != PROP_TYPE_STRING)
 				continue;
 
 			desc = prop_string_value(obj);
-			if (strncmp(desc, "cpu", 3) != 0)
+			if (strncasecmp(desc, "cpu", 3) != 0)
 				continue;
 
 			p = desc + 3;
 			if (*p == ' ')
 				p++;
-			if (*p < '0' || *p > '9')
-				continue;
-			while (*p >= '0' && *p <= '9')
-				p++;
-			if (strcmp(p, " temperature") != 0)
+			if (*p >= '0' && *p <= '9') {
+				while (*p >= '0' && *p <= '9')
+					p++;
+				if (strcasecmp(p, " temperature") != 0)
+					continue;
+			} else if (strcasecmp(p, "temperature") != 0 &&
+			    strcasecmp(p, "temp") != 0)
 				continue;
 
 			obj = prop_dictionary_get(sensor, "type");
-			if (prop_object_type(obj) != PROP_TYPE_STRING ||
+			if (obj == NULL ||
+			    prop_object_type(obj) != PROP_TYPE_STRING ||
 			    !prop_string_equals_string(obj, "Temperature"))
 				continue;
 
 			obj = prop_dictionary_get(sensor, "state");
-			if (prop_object_type(obj) != PROP_TYPE_STRING)
-				continue;
-			if (prop_string_equals_string(obj, "invalid") ||
+			if (obj == NULL ||
+			    prop_object_type(obj) != PROP_TYPE_STRING ||
+			    prop_string_equals_string(obj, "invalid") ||
 			    prop_string_equals_string(obj, "unknown"))
 				continue;
 
 			obj = prop_dictionary_get(sensor, "cur-value");
-			if (prop_object_type(obj) != PROP_TYPE_NUMBER)
+			if (obj == NULL ||
+			    prop_object_type(obj) != PROP_TYPE_NUMBER)
 				continue;
 
 			temp = prop_number_signed_value(obj) / 1e6 - 273.15;
