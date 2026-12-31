@@ -83,11 +83,10 @@ enum {
 	PRINT_PACKAGES	= 1 << 2,
 	PRINT_UPTIME	= 1 << 3,
 	PRINT_MEMORY	= 1 << 4,
-	PRINT_LOADAVG	= 1 << 5,
-	PRINT_CPU	= 1 << 6,
-	PRINT_DISK	= 1 << 7,
-	PRINT_NET	= 1 << 8,
-	PRINT_ALL	= (1 << 9) - 1
+	PRINT_CPU	= 1 << 5,
+	PRINT_DISK	= 1 << 6,
+	PRINT_NET	= 1 << 7,
+	PRINT_ALL	= (1 << 8) - 1
 };
 
 static int color_flag;
@@ -214,8 +213,6 @@ parse_print_list(char *arg)
 			flags |= PRINT_DISK;
 		else if (strcmp(p, "net") == 0)
 			flags |= PRINT_NET;
-		else if (strcmp(p, "loadavg") == 0)
-			flags |= PRINT_LOADAVG;
 		else if (strcmp(p, "cpu") == 0)
 			flags |= PRINT_CPU;
 		else
@@ -655,18 +652,6 @@ get_cpu_temp(void)
 	prop_object_iterator_release(iter);
 	prop_object_release(dict);
 #endif
-}
-
-static void
-get_loadavg(void)
-{
-	double lavg[3];
-
-	if (getloadavg(lavg, 3) != 3)
-		return;
-
-	cpr("Load", OS_COLOR, "%.2f, %.2f, %.2f",
-	    lavg[0], lavg[1], lavg[2]);
 }
 
 static void
@@ -1159,8 +1144,6 @@ main(int argc, char **argv)
 		get_net();
 	if (flags & PRINT_CPU)
 		get_cpu();
-	if (flags & PRINT_LOADAVG)
-		get_loadavg();
 	if (flags & PRINT_CPU) {
 		get_cores();
 		get_cpu_temp();
