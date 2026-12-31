@@ -55,7 +55,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION	"1.2"
+#define VERSION	"2.0"
 #define RED	"\033[1;31m"		/* Bright red */
 #define BLUE	"\033[1;34m"		/* Bright blue */
 #define ORANGE	"\033[38;5;208m"	/* Bright orange */
