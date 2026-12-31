@@ -1080,14 +1080,16 @@ usage(int status)
 	FILE *out = status == EXIT_SUCCESS ? stdout : stderr;
 
 	fprintf(out, "usage: %s [-h|-n|-v] [-a left|right] "
-	    "[-f mountpoint] [-p sections] [-c color]\n"
+	    "[-f mountpoint] [-i interface] [-p sections] [-c color]\n"
 	    "   -h          Show this help text\n"
-	    "   -n          Turn off colors\n"
-	    "   -v          Show version and build info\n"
 	    "   -a          Label alignment (left or right; default: left)\n"
+	    "   -c          Set label color\n"
 	    "   -f          Filesystem mountpoint (default: /)\n"
-	    "   -p          Comma-separated sections to print\n"
-	    "   -c          Set label color\n",
+	    "   -i          Preferred network interface\n"
+	    "   -n          Turn off colors\n"
+	    "   -p          Comma-separated sections to print "
+	    "(sysinfo,user,packages,uptime,memory,disk,cpu)\n"
+	    "   -v          Show version and build info\n",
 	    getprogname());
 
 	exit(status);
