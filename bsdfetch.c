@@ -25,6 +25,11 @@
 #include <sys/user.h>
 #endif
 
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
+
 #if defined(__FreeBSD__) || defined(__MidnightBSD__)
 #include <kenv.h>
 #elif defined(__OpenBSD__)
@@ -81,7 +86,8 @@ enum {
 	PRINT_LOADAVG	= 1 << 5,
 	PRINT_CPU	= 1 << 6,
 	PRINT_DISK	= 1 << 7,
-	PRINT_ALL	= (1 << 8) - 1
+	PRINT_NET	= 1 << 8,
+	PRINT_ALL	= (1 << 9) - 1
 };
 
 static int color_flag;
@@ -206,6 +212,8 @@ parse_print_list(char *arg)
 			flags |= PRINT_MEMORY;
 		else if (strcmp(p, "disk") == 0)
 			flags |= PRINT_DISK;
+		else if (strcmp(p, "net") == 0)
+			flags |= PRINT_NET;
 		else if (strcmp(p, "loadavg") == 0)
 			flags |= PRINT_LOADAVG;
 		else if (strcmp(p, "cpu") == 0)
@@ -890,6 +898,80 @@ get_disk(const char *mountpoint)
 }
 
 static void
+get_net(void)
+{
+	struct ifaddrs *ifap, *ifa;
+	struct sockaddr_in *sin;
+	struct sockaddr_in6 *sin6;
+	char buf[INET6_ADDRSTRLEN];
+	int pass;
+
+	if (getifaddrs(&ifap) == -1)
+		return;
+
+	/* Prefer IPv4. */
+	for (ifa = ifap; ifa != NULL; ifa = ifa->ifa_next) {
+		if (ifa->ifa_addr == NULL ||
+		    !(ifa->ifa_flags & IFF_UP) ||
+		    (ifa->ifa_flags & IFF_LOOPBACK) ||
+		    ifa->ifa_addr->sa_family != AF_INET ||
+		    ifa->ifa_addr->sa_len < sizeof(*sin))
+			continue;
+
+		sin = (struct sockaddr_in *)ifa->ifa_addr;
+
+
+		if (sin->sin_addr.s_addr == INADDR_ANY ||
+		    sin->sin_addr.s_addr == INADDR_BROADCAST ||
+		    IN_MULTICAST(ntohl(sin->sin_addr.s_addr)) ||
+		    (ntohl(sin->sin_addr.s_addr) & 0xff000000U) == 0x7f000000U)
+			continue;
+		if (inet_ntop(AF_INET, &sin->sin_addr,
+		    buf, sizeof(buf)) == NULL)
+			continue;
+
+		cpr("Net", OS_COLOR, "(%s) %s", ifa->ifa_name, buf);
+		goto done;
+
+	}
+
+	/* Prefer non-link-local IPv6, then link-local. */
+	for (pass = 0; pass < 2; pass++) {
+		for (ifa = ifap; ifa != NULL; ifa = ifa->ifa_next) {
+			if (ifa->ifa_addr == NULL ||
+			    ifa->ifa_name == NULL ||
+			    !(ifa->ifa_flags & IFF_UP) ||
+			    (ifa->ifa_flags & IFF_LOOPBACK) ||
+			    ifa->ifa_addr->sa_family != AF_INET6 ||
+			    ifa->ifa_addr->sa_len < sizeof(*sin6))
+				continue;
+
+			sin6 = (struct sockaddr_in6 *)ifa->ifa_addr;
+
+			if (IN6_IS_ADDR_UNSPECIFIED(&sin6->sin6_addr) ||
+			    IN6_IS_ADDR_LOOPBACK(&sin6->sin6_addr) ||
+			    IN6_IS_ADDR_MULTICAST(&sin6->sin6_addr))
+				continue;
+			if (IN6_IS_ADDR_LINKLOCAL(&sin6->sin6_addr) !=
+			    (pass == 1))
+				continue;
+			if (inet_ntop(AF_INET6, &sin6->sin6_addr,
+			    buf, sizeof(buf)) == NULL)
+				continue;
+			if (IN6_IS_ADDR_LINKLOCAL(&sin6->sin6_addr))
+				cpr("Net", OS_COLOR, "(%s) %s%%%s",
+				    ifa->ifa_name, buf, ifa->ifa_name);
+			else
+				cpr("Net", OS_COLOR, "(%s) %s", ifa->ifa_name, buf);
+			goto done;
+		}
+	}
+
+done:
+	freeifaddrs(ifap);
+}
+
+static void
 get_host(void)
 {
 	char vendor[BUFSIZ], product[BUFSIZ];
@@ -1071,6 +1153,8 @@ main(int argc, char **argv)
 		get_memory();
 	if (flags & PRINT_DISK)
 		get_disk(mountpoint);
+	if (flags & PRINT_NET)
+		get_net();
 	if (flags & PRINT_CPU)
 		get_cpu();
 	if (flags & PRINT_LOADAVG)
