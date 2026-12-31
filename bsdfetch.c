@@ -49,6 +49,7 @@
 #include <paths.h>
 #include <pwd.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -727,7 +728,7 @@ get_uptime(void)
 	now = time(NULL);
 	if (now == (time_t)-1 || boot.tv_sec <= 0 || boot.tv_sec > now)
 		return;
-	if (now - boot.tv_sec > LONG_MAX - 30)
+	if ((uintmax_t)(now - boot.tv_sec) > LONG_MAX)
 		return;
 
 	up = (long)(now - boot.tv_sec);
