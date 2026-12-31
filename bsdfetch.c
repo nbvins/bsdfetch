@@ -1073,12 +1073,12 @@ usage(int status)
 	FILE *out = status == EXIT_SUCCESS ? stdout : stderr;
 
 	fprintf(out, "usage: %s [-h|-n|-v] [-a left|right] "
-	    "[-f mountpoint] [-i interface] [-p sections] [-c color]\n"
+	    "[-c color] [-i interface] [-m mountpoint] [-p sections]\n"
 	    "   -h          Show this help text\n"
 	    "   -a          Label alignment (left or right; default: left)\n"
 	    "   -c          Set label color\n"
-	    "   -f          Filesystem mountpoint (default: /)\n"
 	    "   -i          Preferred network interface\n"
+	    "   -m          Filesystem mountpoint (default: /)\n"
 	    "   -n          Turn off colors\n"
 	    "   -p          Comma-separated sections to print "
 	    "(sysinfo,user,packages,uptime,memory,disk,cpu)\n"
@@ -1097,7 +1097,7 @@ main(int argc, char **argv)
 	int ch;
 
 	color_flag = isatty(STDOUT_FILENO);
-	while ((ch = getopt(argc, argv, "a:hnvf:i:p:c:")) != -1) {
+	while ((ch = getopt(argc, argv, "a:hnvc:i:m:p:")) != -1) {
 		switch (ch) {
 		case 'h':
 			usage(EXIT_SUCCESS);
@@ -1114,18 +1114,18 @@ main(int argc, char **argv)
 			else if (strcmp(optarg, "left") != 0)
 				errx(1, "invalid alignment: %s", optarg);
 			break;
-		case 'f':
-			mountpoint = optarg;
-			break;
+                case 'c':
+                        label_c = get_color(optarg);
+                        color_flag = 1;
+                        break;
 		case 'i':
 			preferred_if = optarg;
 			break;
+                case 'm':
+                        mountpoint = optarg;
+                        break;
 		case 'p':
 			flags = parse_print_list(optarg);
-			break;
-		case 'c':
-			label_c = get_color(optarg);
-			color_flag = 1;
 			break;
 		default:
 			usage(EXIT_FAILURE);
