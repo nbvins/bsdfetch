@@ -260,8 +260,7 @@ get_procinfo(pid_t pid, char *name, size_t namesz, pid_t *ppid)
 #elif defined(__OpenBSD__)
 	struct kinfo_proc kp;
 	int mib[] = {
-		CTL_KERN, KERN_PROC, KERN_PROC_PID,
-		(int)pid, sizeof(kp), 1
+		CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)pid
 	};
 #elif defined(__DragonFly__) || defined(__FreeBSD__) || \
     defined(__MidnightBSD__)
