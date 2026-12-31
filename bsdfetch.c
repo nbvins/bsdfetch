@@ -449,11 +449,16 @@ get_cpu(void)
 	char buf[BUFSIZ];
 	size_t sz;
 #ifdef __OpenBSD__
-	int model_mib[] = { CTL_HW, HW_MODEL };
+	int mib[] = { CTL_HW, HW_MODEL };
 
 	sz = sizeof(buf);
-	if (getsysctl(model_mib, 2, buf, sz) == -1)
+	if (sysctl(mib, 2, buf, &sz, NULL, 0) == -1)
 		return;
+
+	if (sz == 0 || sz >= sizeof(buf))
+		return;
+
+	buf[sz] = '\0';
 #else
 	sz = sizeof(buf);
 	if (sysctlbyname("machdep.cpu_brand", buf, &sz,
