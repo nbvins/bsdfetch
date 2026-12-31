@@ -203,7 +203,13 @@ parse_print_list(char *arg)
 	unsigned int flags = 0;
 	char *p;
 
+	if (arg == NULL || *arg == '\0')
+		errx(1, "empty section list");
+
 	while ((p = strsep(&arg, ",")) != NULL) {
+		if (*p == '\0')
+			errx(1, "empty section in print list");
+
 		if (strcmp(p, "sysinfo") == 0)
 			flags |= PRINT_SYSINFO;
 		else if (strcmp(p, "user") == 0)
@@ -223,6 +229,7 @@ parse_print_list(char *arg)
 		else
 			errx(1, "unknown section: %s", p);
 	}
+
 	return flags;
 }
 
