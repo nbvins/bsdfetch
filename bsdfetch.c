@@ -846,10 +846,10 @@ get_memory(void)
 	if (total == 0)
 		return;
 
-	cpr("RAM", OS_COLOR, "%.2f%% (%llu MB / %llu MB)",
-	    (double)used / total * 100,
+	cpr("RAM", OS_COLOR, "%llu MB / %llu MB (%.2f%%)",
 	    used / (1024ULL * 1024ULL),
-	    total / (1024ULL * 1024ULL));
+	    total / (1024ULL * 1024ULL),
+	    (double)used / total * 100);
 }
 
 static void
@@ -877,9 +877,8 @@ get_disk(const char *mountpoint)
 
 	used = ((long double)sv.f_blocks - sv.f_bfree) * frsize;
 
-	cpr("Disk", OS_COLOR, "%s: %.2Lf%% (%.2Lf GB / %.2Lf GB)",
-	    mountpoint, used / total * 100,
-	    used / 1e9L, total / 1e9L);
+	cpr("Disk", OS_COLOR, "%.2Lf GB / %.2Lf GB (%.2Lf%%)",
+	    used / 1e9L, total / 1e9L, used / total * 100);
 }
 
 static void
@@ -915,7 +914,7 @@ get_net(void)
 		    buf, sizeof(buf)) == NULL)
 			continue;
 
-		cpr("Net", OS_COLOR, "(%s) %s", ifa->ifa_name, buf);
+		cpr("Net", OS_COLOR, "%s (%s)", buf, ifa->ifa_name);
 		goto done;
 
 	}
@@ -944,10 +943,10 @@ get_net(void)
 			    buf, sizeof(buf)) == NULL)
 				continue;
 			if (IN6_IS_ADDR_LINKLOCAL(&sin6->sin6_addr))
-				cpr("Net", OS_COLOR, "(%s) %s%%%s",
-				    ifa->ifa_name, buf, ifa->ifa_name);
+				cpr("Net", OS_COLOR, "%s%%%s (%s)",
+				    buf, ifa->ifa_name, ifa->ifa_name);
 			else
-				cpr("Net", OS_COLOR, "(%s) %s", ifa->ifa_name, buf);
+				cpr("Net", OS_COLOR, "%s (%s)", buf, ifa->ifa_name);
 			goto done;
 		}
 	}
@@ -1046,9 +1045,8 @@ get_sysinfo(void)
 	if (uname(&un) == -1)
 		return;
 
-	cpr("OS", OS_COLOR, "%s", un.sysname);
-	cpr("Release", OS_COLOR, "%s", un.release);
-	cpr("Arch", OS_COLOR, "%s", un.machine);
+	cpr("OS", OS_COLOR, "%s %s (%s)",
+	    un.sysname, un.release, un.machine);
 }
 
 _Noreturn static void
