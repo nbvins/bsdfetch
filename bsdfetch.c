@@ -882,72 +882,82 @@ get_disk(const char *mountpoint)
 }
 
 static void
-get_net(void)
+get_net(const char *preferred_if)
 {
 	struct ifaddrs *ifap, *ifa;
 	struct sockaddr_in *sin;
 	struct sockaddr_in6 *sin6;
 	char buf[INET6_ADDRSTRLEN];
-	int pass;
+	int pass, family_pass;
 
 	if (getifaddrs(&ifap) == -1)
 		return;
 
-	/* Prefer IPv4. */
-	for (ifa = ifap; ifa != NULL; ifa = ifa->ifa_next) {
-		if (ifa->ifa_addr == NULL ||
-		    !(ifa->ifa_flags & IFF_UP) ||
-		    (ifa->ifa_flags & IFF_LOOPBACK) ||
-		    ifa->ifa_addr->sa_family != AF_INET ||
-		    ifa->ifa_addr->sa_len < sizeof(*sin))
-			continue;
-
-		sin = (struct sockaddr_in *)ifa->ifa_addr;
-
-
-		if (sin->sin_addr.s_addr == INADDR_ANY ||
-		    sin->sin_addr.s_addr == INADDR_BROADCAST ||
-		    IN_MULTICAST(ntohl(sin->sin_addr.s_addr)) ||
-		    (ntohl(sin->sin_addr.s_addr) & 0xff000000U) == 0x7f000000U)
-			continue;
-		if (inet_ntop(AF_INET, &sin->sin_addr,
-		    buf, sizeof(buf)) == NULL)
-			continue;
-
-		cpr("Net", OS_COLOR, "%s (%s)", buf, ifa->ifa_name);
-		goto done;
-
-	}
-
-	/* Prefer non-link-local IPv6, then link-local. */
-	for (pass = 0; pass < 2; pass++) {
+	for (pass = 0; pass < (preferred_if != NULL ? 2 : 1); pass++) {
+		/* Prefer IPv4. */
 		for (ifa = ifap; ifa != NULL; ifa = ifa->ifa_next) {
 			if (ifa->ifa_addr == NULL ||
 			    ifa->ifa_name == NULL ||
 			    !(ifa->ifa_flags & IFF_UP) ||
 			    (ifa->ifa_flags & IFF_LOOPBACK) ||
-			    ifa->ifa_addr->sa_family != AF_INET6 ||
-			    ifa->ifa_addr->sa_len < sizeof(*sin6))
+			    ifa->ifa_addr->sa_family != AF_INET ||
+			    ifa->ifa_addr->sa_len < sizeof(*sin) ||
+			    (pass == 0 && preferred_if != NULL &&
+			    strcmp(ifa->ifa_name, preferred_if) != 0) ||
+			    (pass == 1 &&
+			    strcmp(ifa->ifa_name, preferred_if) == 0))
 				continue;
 
-			sin6 = (struct sockaddr_in6 *)ifa->ifa_addr;
+			sin = (struct sockaddr_in *)ifa->ifa_addr;
 
-			if (IN6_IS_ADDR_UNSPECIFIED(&sin6->sin6_addr) ||
-			    IN6_IS_ADDR_LOOPBACK(&sin6->sin6_addr) ||
-			    IN6_IS_ADDR_MULTICAST(&sin6->sin6_addr))
+			if (sin->sin_addr.s_addr == INADDR_ANY ||
+			    sin->sin_addr.s_addr == INADDR_BROADCAST ||
+			    IN_MULTICAST(ntohl(sin->sin_addr.s_addr)) ||
+			    (ntohl(sin->sin_addr.s_addr) & 0xff000000U) == 0x7f000000U)
 				continue;
-			if (IN6_IS_ADDR_LINKLOCAL(&sin6->sin6_addr) !=
-			    (pass == 1))
-				continue;
-			if (inet_ntop(AF_INET6, &sin6->sin6_addr,
+			if (inet_ntop(AF_INET, &sin->sin_addr,
 			    buf, sizeof(buf)) == NULL)
 				continue;
-			if (IN6_IS_ADDR_LINKLOCAL(&sin6->sin6_addr))
-				cpr("Net", OS_COLOR, "%s%%%s (%s)",
-				    buf, ifa->ifa_name, ifa->ifa_name);
-			else
-				cpr("Net", OS_COLOR, "%s (%s)", buf, ifa->ifa_name);
+
+			cpr("Net", OS_COLOR, "%s (%s)", buf, ifa->ifa_name);
 			goto done;
+		}
+
+		/* Prefer non-link-local IPv6, then link-local. */
+		for (family_pass = 0; family_pass < 2; family_pass++) {
+			for (ifa = ifap; ifa != NULL; ifa = ifa->ifa_next) {
+				if (ifa->ifa_addr == NULL ||
+				    ifa->ifa_name == NULL ||
+				    !(ifa->ifa_flags & IFF_UP) ||
+				    (ifa->ifa_flags & IFF_LOOPBACK) ||
+				    ifa->ifa_addr->sa_family != AF_INET6 ||
+				    ifa->ifa_addr->sa_len < sizeof(*sin6) ||
+				    (pass == 0 && preferred_if != NULL &&
+				    strcmp(ifa->ifa_name, preferred_if) != 0) ||
+				    (pass == 1 &&
+				    strcmp(ifa->ifa_name, preferred_if) == 0))
+					continue;
+
+				sin6 = (struct sockaddr_in6 *)ifa->ifa_addr;
+
+				if (IN6_IS_ADDR_UNSPECIFIED(&sin6->sin6_addr) ||
+				    IN6_IS_ADDR_LOOPBACK(&sin6->sin6_addr) ||
+				    IN6_IS_ADDR_MULTICAST(&sin6->sin6_addr))
+					continue;
+				if (IN6_IS_ADDR_LINKLOCAL(&sin6->sin6_addr) !=
+				    (family_pass == 1))
+					continue;
+				if (inet_ntop(AF_INET6, &sin6->sin6_addr,
+				    buf, sizeof(buf)) == NULL)
+					continue;
+
+				if (IN6_IS_ADDR_LINKLOCAL(&sin6->sin6_addr))
+					cpr("Net", OS_COLOR, "%s%%%s (%s)",
+					    buf, ifa->ifa_name, ifa->ifa_name);
+				else
+					cpr("Net", OS_COLOR, "%s (%s)", buf, ifa->ifa_name);
+				goto done;
+			}
 		}
 	}
 
@@ -1082,11 +1092,12 @@ int
 main(int argc, char **argv)
 {
 	const char *mountpoint = "/";
+	const char *preferred_if = NULL;
 	unsigned int flags = PRINT_ALL;
 	int ch;
 
 	color_flag = isatty(STDOUT_FILENO);
-	while ((ch = getopt(argc, argv, "a:hnvf:p:c:")) != -1) {
+	while ((ch = getopt(argc, argv, "a:hnvf:i:p:c:")) != -1) {
 		switch (ch) {
 		case 'h':
 			usage(EXIT_SUCCESS);
@@ -1105,6 +1116,9 @@ main(int argc, char **argv)
 			break;
 		case 'f':
 			mountpoint = optarg;
+			break;
+		case 'i':
+			preferred_if = optarg;
 			break;
 		case 'p':
 			flags = parse_print_list(optarg);
@@ -1139,7 +1153,7 @@ main(int argc, char **argv)
 	if (flags & PRINT_DISK)
 		get_disk(mountpoint);
 	if (flags & PRINT_NET)
-		get_net();
+		get_net(preferred_if);
 	if (flags & PRINT_CPU)
 		get_cpu();
 	if (flags & PRINT_CPU) {
