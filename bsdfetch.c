@@ -1088,7 +1088,7 @@ usage(int status)
 	    "   -m          Filesystem mountpoint (default: /)\n"
 	    "   -n          Turn off colors\n"
 	    "   -p          Comma-separated sections to print "
-	    "(sysinfo,user,packages,uptime,memory,disk,cpu)\n"
+	    "(sysinfo,user,packages,uptime,memory,disk,net,cpu)\n"
 	    "   -v          Show version and build info\n",
 	    getprogname());
 
