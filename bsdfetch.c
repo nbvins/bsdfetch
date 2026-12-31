@@ -161,15 +161,19 @@ getsysctlbyname(const char *name, void *op, size_t osz)
 
 /* Read a sysctl value by MIB. */
 #if defined(__NetBSD__) || defined(__OpenBSD__)
-static size_t
+static int
 getsysctl(const int *mib, u_int miblen, void *op, size_t osz)
 {
 	size_t sz = osz;
 
 	if (sysctl(mib, miblen, op, &sz, NULL, 0) == -1)
-		return 0;
+		return -1;
+	if (sz != osz) {
+		errno = EIO;
+		return -1;
+	}
 
-	return sz;
+	return 0;
 }
 #endif
 
@@ -440,7 +444,9 @@ get_cpu(void)
 #ifdef __OpenBSD__
 	int model_mib[] = { CTL_HW, HW_MODEL };
 
-	sz = getsysctl(model_mib, 2, buf, sizeof(buf));
+	sz = sizeof(buf);
+	if (getsysctl(model_mib, 2, buf, sz) == -1)
+		return;
 #else
 	sz = sizeof(buf);
 	if (sysctlbyname("machdep.cpu_brand", buf, &sz,
@@ -468,7 +474,7 @@ get_cores(void)
 	int mib[] = { CTL_HW, HW_NCPUONLINE };
 	int count;
 
-	if (getsysctl(mib, 2, &count, sizeof(count)) != sizeof(count))
+	if (getsysctl(mib, 2, &count, sizeof(count)) == -1)
 		return;
 	ncpu = count;
 #else
@@ -711,7 +717,7 @@ get_uptime(void)
 	int mib[] = { CTL_KERN, KERN_BOOTTIME };
 
 	if (getsysctl(mib, sizeof(mib) / sizeof(mib[0]),
-	    &boot, sizeof(boot)) != sizeof(boot))
+	    &boot, sizeof(boot)) == -1)
 		return;
 #else
 	if (getsysctlbyname("kern.boottime", &boot, sizeof(boot)) == -1)
@@ -802,7 +808,7 @@ get_memory(void)
 	int mib[] = { CTL_VM, VM_UVMEXP };
 #endif
 
-	if (getsysctl(mib, 2, &vm, sizeof(vm)) != sizeof(vm))
+	if (getsysctl(mib, 2, &vm, sizeof(vm)) == -1)
 		return;
 
 	if (vm.npages < 0 || vm.free < 0)
