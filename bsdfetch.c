@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2022 - 2023 jhx <jhx0x00@gmail.com>
- * Copyright (c) 2026 Paolo Vincenzo Olivo <vins@NetBSD.org>
+ * Copyright (c) 2026 - 2027 Paolo Vincenzo Olivo <vins@NetBSD.org>
  *
  * Permission to use, copy, modify, and distribute this software for any
  * purpose with or without fee is hereby granted, provided that the above
@@ -14,11 +14,13 @@
  * TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
  * PERFORMANCE OF THIS SOFTWARE.
  */
-#include <sys/types.h>
+
+#include <sys/cdefs.h>
+#include <sys/statvfs.h>
 #include <sys/sysctl.h>
 #include <sys/time.h>
+#include <sys/types.h>
 #include <sys/utsname.h>
-#include <sys/statvfs.h>
 #include <sys/wait.h>
 #if defined(__FreeBSD__) || defined(__MidnightBSD__) || \
     defined(__DragonFly__)
@@ -74,6 +76,13 @@
 #define OS_COLOR	GREEN
 #else
 #define OS_COLOR	RED
+#endif
+
+#if defined(__FreeBSD__) || defined(__MidnightBSD__) || \
+    defined(__DragonFly__)
+#ifndef __dead
+#define __dead	__dead2
+#endif /* __dead */
 #endif
 
 #define KELVIN_OFFSET	273.15
@@ -742,7 +751,8 @@ get_uptime(void)
 	    &boot, sizeof(boot)) == -1)
 		return;
 #else
-	if (getsysctlbyname("kern.boottime", &boot, sizeof(boot)) == -1)
+	if (getsysctlbyname("kern.boottime", &boot,
+	    sizeof(boot)) == -1)
 		return;
 #endif
 
@@ -800,7 +810,8 @@ get_memory(void)
 		return;
 	inactivecount = (uint64_t)pagecount;
 
-	if (getsysctlbyname("vfs.bufspace", &buf, sizeof(buf)) == -1)
+	if (getsysctlbyname("vfs.bufspace", &buf,
+	    sizeof(buf)) == -1)
 		return;
 	if (buf < 0)
 		return;
@@ -870,7 +881,8 @@ get_memory(void)
 	if (total == 0)
 		return;
 
-	cpr("RAM", OS_COLOR, "%" PRIu64 " MB / %" PRIu64 " MB (%.2f%%)",
+	cpr("RAM", OS_COLOR,
+	    "%" PRIu64 " MB / %" PRIu64 " MB (%.2f%%)",
 	    used / (1024 * 1024),
 	    total / (1024 * 1024),
 	    (double)used / total * 100);
@@ -937,7 +949,8 @@ get_net(const char *preferred_if)
 			if (sin->sin_addr.s_addr == INADDR_ANY ||
 			    sin->sin_addr.s_addr == INADDR_BROADCAST ||
 			    IN_MULTICAST(ntohl(sin->sin_addr.s_addr)) ||
-			    (ntohl(sin->sin_addr.s_addr) & 0xff000000U) == 0x7f000000U)
+			    (ntohl(sin->sin_addr.s_addr) &
+			    0xff000000U) == 0x7f000000U)
 				continue;
 			if (inet_ntop(AF_INET, &sin->sin_addr,
 			    buf, sizeof(buf)) == NULL)
@@ -979,7 +992,8 @@ get_net(const char *preferred_if)
 					cpr("Net", OS_COLOR, "%s%%%s (%s)",
 					    buf, ifa->ifa_name, ifa->ifa_name);
 				else
-					cpr("Net", OS_COLOR, "%s (%s)", buf, ifa->ifa_name);
+					cpr("Net", OS_COLOR, "%s (%s)",
+					    buf, ifa->ifa_name);
 				goto done;
 			}
 		}
@@ -1001,24 +1015,26 @@ get_host(void)
 #if defined(__NetBSD__)
 	/* Prefer the DMI product name; fall back to the system version. */
 	sz = sizeof(product);
-	if (sysctlbyname("machdep.dmi.system-product", product,
-	    &sz, NULL, 0) == 0 && sz > 0 && sz < sizeof(product))
+	if (sysctlbyname("machdep.dmi.system-product",
+	    product, &sz, NULL, 0) == 0 &&
+	    sz > 0 && sz < sizeof(product))
 		product[sz] = '\0';
 	else
 		product[0] = '\0';
 
 	if (product[0] == '\0') {
 		sz = sizeof(product);
-		if (sysctlbyname("machdep.dmi.system-version", product,
-		    &sz, NULL, 0) == 0 && sz > 0 && sz < sizeof(product))
+		if (sysctlbyname("machdep.dmi.system-version",
+		    product, &sz, NULL, 0) == 0 &&
+		    sz > 0 && sz < sizeof(product))
 			product[sz] = '\0';
 		else
 			product[0] = '\0';
 	}
-
 	sz = sizeof(vendor);
-	if (sysctlbyname("machdep.dmi.system-vendor", vendor,
-	    &sz, NULL, 0) == 0 && sz > 0 && sz < sizeof(vendor))
+	if (sysctlbyname("machdep.dmi.system-vendor",
+	    vendor, &sz, NULL, 0) == 0 &&
+	    sz > 0 && sz < sizeof(vendor))
 		vendor[sz] = '\0';
 	else
 		vendor[0] = '\0';
@@ -1083,7 +1099,7 @@ get_sysinfo(void)
 	    un.sysname, un.release, un.machine);
 }
 
-_Noreturn static void
+__dead static void
 version(void)
 {
 	printf("%s v%s (built %s %s)\n",
@@ -1091,7 +1107,7 @@ version(void)
 	exit(EXIT_SUCCESS);
 }
 
-_Noreturn static void
+__dead static void
 usage(int status)
 {
 	FILE *out = status == EXIT_SUCCESS ? stdout : stderr;
@@ -1121,17 +1137,8 @@ main(int argc, char **argv)
 	int ch;
 
 	color_flag = isatty(STDOUT_FILENO);
-	while ((ch = getopt(argc, argv, "a:hnvc:i:m:p:")) != -1) {
+	while ((ch = getopt(argc, argv, "a:c:hi:m:np:v")) != -1) {
 		switch (ch) {
-		case 'h':
-			usage(EXIT_SUCCESS);
-			break;
-		case 'n':
-			color_flag = 0;
-			break;
-		case 'v':
-			version();
-			break;
 		case 'a':
 			if (strcmp(optarg, "right") == 0)
 				align_right = 1;
@@ -1141,6 +1148,9 @@ main(int argc, char **argv)
 		case 'c':
 			label_c = get_color(optarg);
 			color_flag = 1;
+			break;
+		case 'h':
+			usage(EXIT_SUCCESS);
 			break;
 		case 'i':
 			if (*optarg == '\0')
@@ -1152,8 +1162,14 @@ main(int argc, char **argv)
 				errx(1, "empty mountpoint");
 			mountpoint = optarg;
 			break;
+		case 'n':
+			color_flag = 0;
+			break;
 		case 'p':
 			flags = parse_print_list(optarg);
+			break;
+		case 'v':
+			version();
 			break;
 		default:
 			usage(EXIT_FAILURE);
