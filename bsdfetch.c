@@ -90,7 +90,7 @@
 
 enum {
 	PRINT_SYSINFO	= 1 << 0,
-	PRINT_USER	= 1 << 1,
+	PRINT_ENV	= 1 << 1,
 	PRINT_PACKAGES	= 1 << 2,
 	PRINT_UPTIME	= 1 << 3,
 	PRINT_MEMORY	= 1 << 4,
@@ -221,8 +221,8 @@ parse_print_list(char *arg)
 
 		if (strcmp(p, "sysinfo") == 0)
 			flags |= PRINT_SYSINFO;
-		else if (strcmp(p, "user") == 0)
-			flags |= PRINT_USER;
+		else if (strcmp(p, "env") == 0)
+			flags |= PRINT_ENV;
 		else if (strcmp(p, "packages") == 0)
 			flags |= PRINT_PACKAGES;
 		else if (strcmp(p, "uptime") == 0)
@@ -332,6 +332,28 @@ get_tty(void)
 	return NULL;
 }
 
+static void
+get_header(void)
+{
+	struct passwd *pw;
+	char hostname[BUFSIZ];
+	const char *user;
+
+	if ((pw = getpwuid(getuid())) != NULL && pw->pw_name != NULL)
+		user = pw->pw_name;
+	else
+		user = NULL;
+
+	if (gethostname(hostname, sizeof(hostname)) == -1)
+		return;
+	hostname[sizeof(hostname) - 1] = '\0';
+
+	if (user != NULL)
+		printf("%s@%s\n", user, hostname);
+	else
+		printf("%u@%s\n", (unsigned int)getuid(), hostname);
+}
+
 static const char *
 term_name(const char *name)
 {
@@ -437,19 +459,6 @@ done:
 		return;
 
 	cpr("Terminal", OS_COLOR, "%s", term);
-}
-
-static void
-get_user(void)
-{
-	struct passwd *pw;
-	uid_t uid;
-
-	uid = getuid();
-	if ((pw = getpwuid(uid)) != NULL && pw->pw_name != NULL)
-		cpr("User", OS_COLOR, "%s", pw->pw_name);
-	else
-		cpr("User", OS_COLOR, "%u", (unsigned int)uid);
 }
 
 static void
@@ -1112,16 +1121,17 @@ usage(int status)
 {
 	FILE *out = status == EXIT_SUCCESS ? stdout : stderr;
 
-	fprintf(out, "usage: %s [-h|-n|-v] [-a left|right] "
+	fprintf(out, "usage: %s [-hHnv] [-a left|right] "
 	    "[-c color] [-i interface] [-m mountpoint] [-p sections]\n"
-	    "   -h          Show this help text\n"
 	    "   -a          Label alignment (left or right; default: left)\n"
 	    "   -c          Set label color\n"
+	    "   -h          Show this help text\n"
+	    "   -H          Suppress the header\n"
 	    "   -i          Preferred network interface\n"
 	    "   -m          Filesystem mountpoint (default: /)\n"
 	    "   -n          Turn off colors\n"
 	    "   -p          Comma-separated sections to print "
-	    "(sysinfo,user,packages,uptime,memory,disk,net,cpu)\n"
+	    "(sysinfo,env,packages,uptime,memory,disk,net,cpu)\n"
 	    "   -v          Show version and build info\n",
 	    getprogname());
 
@@ -1134,10 +1144,11 @@ main(int argc, char **argv)
 	const char *mountpoint = "/";
 	const char *preferred_if = NULL;
 	unsigned int flags = PRINT_ALL;
+	int header_flag = 1;
 	int ch;
 
 	color_flag = isatty(STDOUT_FILENO);
-	while ((ch = getopt(argc, argv, "a:c:hi:m:np:v")) != -1) {
+	while ((ch = getopt(argc, argv, "a:c:hHi:m:np:v")) != -1) {
 		switch (ch) {
 		case 'a':
 			if (strcmp(optarg, "right") == 0)
@@ -1151,6 +1162,9 @@ main(int argc, char **argv)
 			break;
 		case 'h':
 			usage(EXIT_SUCCESS);
+			break;
+		case 'H':
+			header_flag = 0;
 			break;
 		case 'i':
 			if (*optarg == '\0')
@@ -1178,13 +1192,13 @@ main(int argc, char **argv)
 
 	if (optind != argc)
 		usage(EXIT_FAILURE);
-
+	if (header_flag)
+		get_header();
 	if (flags & PRINT_SYSINFO) {
 		get_sysinfo();
 		get_host();
 	}
-	if (flags & PRINT_USER) {
-		get_user();
+	if (flags & PRINT_ENV) {
 		get_shell();
 		get_term();
 	}

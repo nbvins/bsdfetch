@@ -1,12 +1,13 @@
-.Dd December 15, 2026
+.Dd January 1, 2027
 .Dt BSDFETCH 1
+.\" Author: Paolo Vincenzo Olivo <vins@NetBSD.org>
 .Os
 .Sh NAME
 .Nm bsdfetch
 .Nd display system information
 .Sh SYNOPSIS
 .Nm
-.Op Fl hnv
+.Op Fl hHnv
 .Op Fl a Ar alignment
 .Op Fl c Ar color
 .Op Fl i Ar interface
@@ -14,9 +15,10 @@
 .Op Fl p Ar sections
 .Sh DESCRIPTION
 .Nm
-displays information about the running system, including the *BSD
-version, hostname, current user, shell, installed packages, uptime,
-memory usage, load averages, and CPU information.
+displays information about the running system, including the
+current user and hostname, operating system, hardware, shell,
+terminal, installed packages, uptime, memory usage, disk usage,
+network configuration, and CPU information.
 .Pp
 By default, all sections are displayed.
 .Sh OPTIONS
@@ -43,8 +45,11 @@ or
 .Cm purple .
 .It Fl h
 Display usage information and exit.
+.It Fl H
+Suppress user and hostname header.
 .It Fl i Ar interface
-Prefer the specified network interface.
+Prefer the specified network interface when displaying
+network information.
 .It Fl m Ar mountpoint
 Display disk usage for the specified mountpoint.
 If not specified, the root filesystem
@@ -55,16 +60,26 @@ Disable colored output.
 .It Fl p Ar sections
 Display only the specified comma-separated sections.
 .Ar sections
-may contain
-.Cm sysinfo ,
-.Cm user ,
-.Cm packages ,
-.Cm uptime ,
-.Cm memory ,
-.Cm disk ,
-.Cm net ,
-and
-.Cm cpu .
+may contain:
+.Bl -tag -width Ds
+.It Cm sysinfo
+Display operating system and hardware information
+.It Cm env
+Display shell, and terminal information.
+.It Cm packages
+Display the number of installed packages.
+.It Cm uptime
+Display system uptime.
+.It Cm memory
+Display memory usage.
+.It Cm disk
+Display filesystem usage.
+.It Cm net
+Display network information.
+.It Cm cpu
+Display CPU information, including processor count and
+temperature when available.
+.El
 .It Fl v
 Display version and build information, then exit.
 .El
@@ -73,10 +88,53 @@ The following environment variables affect the execution of
 .Nm :
 .Bl -tag -width Ds
 .It Ev SHELL
-Login shell used to determine the current user's shell.
+Shell used to determine the current user's shell.
+.It Ev TMUX
+Used as a fallback to identify a
+.Xr tmux 1
+session.
+.It Ev STY
+Used as a fallback to identify a
+.Xr screen 1
+session.
+.It Ev XTERM_VERSION
+Used as a fallback to identify an
+.Xr xterm 1
+terminal.
+.It Ev KONSOLE_VERSION
+Used as a fallback to identify a Konsole terminal.
+.It Ev KITTY_PID
+Used as a fallback to identify a kitty terminal.
+.It Ev WEZTERM_PANE
+Used as a fallback to identify a WezTerm terminal.
+.It Ev GNOME_TERMINAL_SCREEN
+Used as a fallback to identify a GNOME Terminal session.
 .El
+.Sh EXAMPLES
+Display all available information:
+.Pp
+.Dl $ bsdfetch
+.Pp
+Display only system and environment information,
+suppressing the header:
+.Pp
+.Dl $ bsdfetch -H -p env,sysinfo
+.Pp
+Display CPU and memory information without colors:
+.Pp
+.Dl $ bsdfetch -n -p cpu,memory
+.Pp
+Prefer a specific network interface:
+.Pp
+.Dl $ bsdfetch -i em0
+.Pp
+Display disk usage for a specific mountpoint:
+.Pp
+.Dl $ bsdfetch -m /home
 .Sh EXIT STATUS
 .Ex -std
 .Sh SEE ALSO
+.Xr screen 1 ,
+.Xr tmux 1 ,
 .Xr uname 1 ,
 .Xr sysctl 8
