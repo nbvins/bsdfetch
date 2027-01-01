@@ -504,6 +504,30 @@ get_cores(void)
 	    (unsigned long long)ncpu, (unsigned long long)nmax);
 }
 
+#ifdef __NetBSD__
+static int
+is_cpu_temp(const char *desc)
+{
+	const char *p;
+
+	if (desc == NULL || strncasecmp(desc, "cpu", 3) != 0)
+		return 0;
+	p = desc + 3;
+	while (*p == ' ')
+		p++;
+	if (*p >= '0' && *p <= '9') {
+		while (*p >= '0' && *p <= '9')
+			p++;
+	}
+	if (*p != ' ')
+		return 0;
+	while (*p == ' ')
+		p++;
+	return strcasecmp(p, "temperature") == 0 ||
+	    strcasecmp(p, "temp") == 0;
+}
+#endif
+
 static void
 get_cpu_temp(void)
 {
@@ -582,7 +606,6 @@ get_cpu_temp(void)
 	prop_array_t array;
 	prop_object_iterator_t iter, siter;
 	prop_object_t obj, sensor;
-	const char *desc, *p;
 	double temp;
 	int fd, error, i = 0;
 
@@ -624,20 +647,7 @@ get_cpu_temp(void)
 			    prop_object_type(obj) != PROP_TYPE_STRING)
 				continue;
 
-			desc = prop_string_value(obj);
-			if (strncasecmp(desc, "cpu", 3) != 0)
-				continue;
-
-			p = desc + 3;
-			if (*p == ' ')
-				p++;
-			if (*p >= '0' && *p <= '9') {
-				while (*p >= '0' && *p <= '9')
-					p++;
-				if (strcasecmp(p, " temperature") != 0)
-					continue;
-			} else if (strcasecmp(p, "temperature") != 0 &&
-			    strcasecmp(p, "temp") != 0)
+			if (!is_cpu_temp(prop_string_value(obj)))
 				continue;
 
 			obj = prop_dictionary_get(sensor, "type");
