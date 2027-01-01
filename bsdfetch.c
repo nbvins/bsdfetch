@@ -49,6 +49,8 @@
 #include <err.h>
 #include <inttypes.h>
 #include <limits.h>
+#include <langinfo.h>
+#include <locale.h>
 #include <paths.h>
 #include <pwd.h>
 #include <stdarg.h>
@@ -56,6 +58,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -66,6 +69,7 @@
 #define YELLOW	"\033[1;33m"		/* Bright yellow */
 #define GREEN	"\033[1;32m"		/* Bright green */
 #define PURPLE	"\033[1;35m"		/* Bright purple */
+#define BOLD	"\033[1m"
 #define CEND	"\033[0m"		/* Reset color */
 
 #if defined(__NetBSD__)
@@ -133,6 +137,18 @@ print_arrow(void)
 		fputs(BLUE "-> " CEND, stdout);
 	else
 		fputs("-> ", stdout);
+}
+
+static void
+print_separator(void)
+{
+	const char *sep = "------------";
+
+	if (setlocale(LC_CTYPE, "") != NULL &&
+	    strcasecmp(nl_langinfo(CODESET), "UTF-8") == 0)
+		sep = "────────────";
+	fputs(sep, stdout);
+	putchar('\n');
 }
 
 /* Squeeze adjacent spaces and tabs into a single space. */
@@ -343,15 +359,19 @@ get_header(void)
 		user = pw->pw_name;
 	else
 		user = NULL;
-
 	if (gethostname(hostname, sizeof(hostname)) == -1)
 		return;
 	hostname[sizeof(hostname) - 1] = '\0';
+	putchar('\n');
 
+	if (color_flag)
+		fputs("\033[1m", stdout);
 	if (user != NULL)
 		printf("%s@%s\n", user, hostname);
 	else
 		printf("%u@%s\n", (unsigned int)getuid(), hostname);
+	if (color_flag)
+		fputs("\033[0m", stdout);
 }
 
 static const char *
@@ -1192,8 +1212,10 @@ main(int argc, char **argv)
 
 	if (optind != argc)
 		usage(EXIT_FAILURE);
-	if (header_flag)
+	if (header_flag) {
 		get_header();
+		print_separator();
+	}
 	if (flags & PRINT_SYSINFO) {
 		get_sysinfo();
 		get_host();
