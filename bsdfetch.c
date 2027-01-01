@@ -131,15 +131,13 @@ sqz(char *s)
 {
 	char *p, *q;
 
-	for (p = q = s; *p != '\0'; p++) {
+	for (p = q = s; *p != '\0'; ) {
 		if (*p == ' ' || *p == '\t') {
 			*q++ = ' ';
 			while (*p == ' ' || *p == '\t')
 				p++;
-			if (*p == '\0')
-				break;
-		}
-		*q++ = *p;
+		} else
+			*q++ = *p++;
 	}
 	*q = '\0';
 }
