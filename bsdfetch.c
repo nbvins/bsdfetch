@@ -22,24 +22,20 @@
 #include <sys/types.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
-#if defined(__FreeBSD__) || defined(__MidnightBSD__) || \
-    defined(__DragonFly__)
-#include <sys/user.h>
-#endif
 
 #include <arpa/inet.h>
-#include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
 
-#if defined(__FreeBSD__) || defined(__MidnightBSD__)
+#if defined(__FreeBSD__) || defined(__MidnightBSD__) || \
+    defined(__DragonFly__)
 #include <kenv.h>
+#include <sys/user.h>
 #elif defined(__OpenBSD__)
 #include <sys/sensors.h>
 #include <uvm/uvm_extern.h>
 #elif defined(__NetBSD__)
 #include <fcntl.h>
-#include <strings.h>
 #include <sys/envsys.h>
 #include <prop/proplib.h>
 #include <uvm/uvm_extern.h>
@@ -47,6 +43,7 @@
 
 #include <errno.h>
 #include <err.h>
+#include <ifaddrs.h>
 #include <inttypes.h>
 #include <limits.h>
 #include <langinfo.h>
@@ -725,8 +722,10 @@ get_packages(void)
 {
 #if defined(__OpenBSD__) || defined(__NetBSD__)
 	const char *cmd = "/usr/sbin/pkg_info";
-#elif defined(__DragonFly__) || defined(__FreeBSD__)
+#elif defined(__FreeBSD__)
 	const char *cmd = "/usr/sbin/pkg info";
+#elif defined(__DragonFly__)
+        const char *cmd = "/usr/local/sbin/pkg info";
 #elif defined(__MidnightBSD__)
 	const char *cmd = "/usr/sbin/mport list";
 #else
@@ -1073,7 +1072,7 @@ static void
 get_host(void)
 {
 	char vendor[BUFSIZ], product[BUFSIZ];
-#if defined(__NetBSD__) || defined(__OpenBSD__) || defined(__DragonFly__)
+#if defined(__NetBSD__) || defined(__OpenBSD__)
 	size_t sz;
 #endif
 	vendor[0] = '\0';
@@ -1124,7 +1123,8 @@ get_host(void)
 	else
 		product[0] = '\0';
 
-#elif defined(__FreeBSD__) || defined(__MidnightBSD__)
+#elif defined(__FreeBSD__) || defined(__MidnightBSD__) || \
+    defined(__DragonFly__)
 	if (kenv(KENV_GET, "smbios.system.maker",
 	    vendor, sizeof(vendor)) == -1)
 		vendor[0] = '\0';
@@ -1136,14 +1136,6 @@ get_host(void)
 		product[0] = '\0';
 	else
 		product[sizeof(product) - 1] = '\0';
-
-#elif defined(__DragonFly__)
-	sz = sizeof(product);
-	if (sysctlbyname("hw.model", product, &sz, NULL, 0) == 0 &&
-	    sz > 0 && sz < sizeof(product))
-		product[sz] = '\0';
-	else
-		product[0] = '\0';
 #endif
 	if (is_host(vendor))
 		vendor[0] = '\0';
