@@ -137,14 +137,20 @@ print_arrow(void)
 }
 
 static void
-print_separator(void)
+print_separator(int len)
 {
-	const char *sep = "------------";
+	const char *sep = "-";
+	int i;
 
 	if (setlocale(LC_CTYPE, "") != NULL &&
 	    strcasecmp(nl_langinfo(CODESET), "UTF-8") == 0)
-		sep = "────────────";
-	fputs(sep, stdout);
+		sep = "─";
+
+	if (align_right)
+		printf("%*s", LABEL_WIDTH + 2, "");
+
+	for (i = 0; i < len; i++)
+		fputs(sep, stdout);
 	putchar('\n');
 }
 
@@ -351,6 +357,7 @@ get_header(void)
 	struct passwd *pw;
 	char hostname[BUFSIZ];
 	const char *user;
+	int len;
 
 	if ((pw = getpwuid(getuid())) != NULL && pw->pw_name != NULL)
 		user = pw->pw_name;
@@ -361,14 +368,21 @@ get_header(void)
 	hostname[sizeof(hostname) - 1] = '\0';
 	putchar('\n');
 
+	if (align_right)
+		printf("%*s", LABEL_WIDTH + 2, "");
+
 	if (color_flag)
-		fputs("\033[1m", stdout);
+		fputs(BOLD, stdout);
 	if (user != NULL)
-		printf("%s@%s\n", user, hostname);
+		len = printf("%s@%s", user, hostname);
 	else
-		printf("%u@%s\n", (unsigned int)getuid(), hostname);
+		len = printf("%u@%s", (unsigned int)getuid(), hostname);
 	if (color_flag)
-		fputs("\033[0m", stdout);
+		fputs(CEND, stdout);
+	putchar('\n');
+
+	if (len > 0)
+		print_separator(len);
 }
 
 static const char *
@@ -1245,10 +1259,8 @@ main(int argc, char **argv)
 
 	if (optind != argc)
 		usage(EXIT_FAILURE);
-	if (header_flag) {
+	if (header_flag)
 		get_header();
-		print_separator();
-	}
 	if (flags & PRINT_SYSINFO) {
 		get_sysinfo();
 		get_host();
