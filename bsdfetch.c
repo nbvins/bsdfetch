@@ -1032,12 +1032,50 @@ done:
 	freeifaddrs(ifap);
 }
 
+static int
+is_host(const char *s)
+{
+	static const char * const gnr[] = {
+		"To Be Filled By O.E.M.",
+		"To Be Filled By OEM",
+		"Default string",
+		"System Product Name",
+		"System manufacturer",
+		"System Version",
+		"Not Specified",
+		"Not Applicable",
+		"Not Available",
+		"Unknown",
+		"Undefined",
+		"None",
+		"N/A"
+	};
+	size_t i, len;
+
+	if (s == NULL)
+		return 1;
+	while (*s == ' ' || *s == '\t')
+		s++;
+
+	len = strlen(s);
+	while (len > 0 && (s[len - 1] == ' ' || s[len - 1] == '\t'))
+		len--;
+
+	for (i = 0; i < sizeof(gnr) / sizeof(gnr[0]); i++) {
+		if (len == strlen(gnr[i]) &&
+		    strncasecmp(s, gnr[i], len) == 0)
+			return 1;
+	}
+	return len == 0;
+}
+
 static void
 get_host(void)
 {
 	char vendor[BUFSIZ], product[BUFSIZ];
+#if defined(__NetBSD__) || defined(__OpenBSD__) || defined(__DragonFly__)
 	size_t sz;
-
+#endif
 	vendor[0] = '\0';
 	product[0] = '\0';
 
@@ -1107,7 +1145,10 @@ get_host(void)
 	else
 		product[0] = '\0';
 #endif
-
+	if (is_host(vendor))
+		vendor[0] = '\0';
+	if (is_host(product))
+		product[0] = '\0';
 	if (vendor[0] != '\0' && product[0] != '\0')
 		cpr("Host", OS_COLOR, "%s %s", vendor, product);
 	else if (product[0] != '\0')
