@@ -1,6 +1,6 @@
 CC	?= cc
 CFLAGS	?= -O2
-CFLAGS	+= -Wall -Wextra
+CFLAGS	+= -Wall -Wextra -Wpedantic
 PREFIX	?= /usr/local
 BINDIR	?= $(PREFIX)/bin
 MANDIR	?= $(PREFIX)/man
@@ -23,7 +23,7 @@ OBJS    = $(SRCS:.c=.o)
 all: $(PROG)
 
 $(PROG): $(OBJS)
-	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LDFLAGS)
+	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LIBS)
 
 .c.o:
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
