@@ -5,7 +5,7 @@ systems.  It displays information about the running system directly in
 your terminal. It supports FreeBSD, OpenBSD, NetBSD, DragonFly BSD and
 MidnightBSD.
 
-### Features
+## Features
 
 - Operating system and hardware information
 - CPU information and temperature (when available)
