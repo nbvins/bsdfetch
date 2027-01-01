@@ -45,6 +45,7 @@
 
 #include <errno.h>
 #include <err.h>
+#include <inttypes.h>
 #include <limits.h>
 #include <paths.h>
 #include <pwd.h>
@@ -767,7 +768,7 @@ get_uptime(void)
 static void
 get_memory(void)
 {
-	unsigned long long total, used, pagesize;
+	uint64_t total, used, pagesize;
 	long pagesz;
 
 	pagesz = sysconf(_SC_PAGESIZE);
@@ -779,49 +780,47 @@ get_memory(void)
 /* FreeBSD-family systems account for inactive pages and buffer space. */
 #if defined(__FreeBSD__) || defined(__DragonFly__) || \
     defined(__MidnightBSD__)
-	unsigned long long freepages, freebytes, bufspace;
-	u_int pagecount, freecount, inactivecount;
+	uint64_t freecount, inactivecount;
+	uint64_t freebytes, bufspace;
+	u_int pagecount;
 	u_long physmem;
 	long buf;
 
 	if (getsysctlbyname("hw.physmem", &physmem,
 	    sizeof(physmem)) == -1)
 		return;
-	total = physmem;
+	total = (uint64_t)physmem;
 
 	if (getsysctlbyname("vm.stats.vm.v_free_count",
 	    &pagecount, sizeof(pagecount)) == -1)
 		return;
-	freecount = pagecount;
+	freecount = (uint64_t)pagecount;
 
 	if (getsysctlbyname("vm.stats.vm.v_inactive_count",
 	    &pagecount, sizeof(pagecount)) == -1)
 		return;
-	inactivecount = pagecount;
+	inactivecount = (uint64_t)pagecount;
 
 	if (getsysctlbyname("vfs.bufspace", &buf, sizeof(buf)) == -1)
 		return;
 	if (buf < 0)
 		return;
-	bufspace = buf;
+	bufspace = (uint64_t)buf;
 
-	if (freecount > ULLONG_MAX - inactivecount)
+	if (freecount > UINT64_MAX - inactivecount)
 		return;
-
-	freepages = freecount + inactivecount;
-
-	if (freepages > ULLONG_MAX / pagesize)
+	freecount += inactivecount;
+	if (freecount > total / pagesize)
 		return;
-
-	freebytes = freepages * pagesize;
-	if (freebytes > total || bufspace > total - freebytes)
+	freebytes = freecount * pagesize;
+	if (bufspace > total - freebytes)
 		return;
 
 	used = total - freebytes - bufspace;
 
 /* NetBSD and OpenBSD report memory usage through UVM statistics. */
 #elif defined(__NetBSD__) || defined(__OpenBSD__)
-	unsigned long long usedpages, physpages;
+	uint64_t usedpages, physpages;
 #ifdef __NetBSD__
 	struct uvmexp_sysctl vm;
 	int mib[] = { CTL_VM, VM_UVMEXP2 };
@@ -836,33 +835,31 @@ get_memory(void)
 	if (vm.npages < 0 || vm.free < 0)
 		return;
 
-	physpages = (unsigned long long)vm.npages;
+	physpages = (uint64_t)vm.npages;
 
 #ifdef __NetBSD__
 	if (vm.active < 0 || vm.wired < 0 || vm.paging < 0)
 		return;
+	usedpages = (uint64_t)vm.active;
 
-	usedpages = (unsigned long long)vm.active;
-
-	if (usedpages > ULLONG_MAX - (unsigned long long)vm.wired)
+	if (usedpages > UINT64_MAX - (uint64_t)vm.wired)
 		return;
-	usedpages += (unsigned long long)vm.wired;
+	usedpages += (uint64_t)vm.wired;
 
-	if (usedpages > ULLONG_MAX - (unsigned long long)vm.paging)
+	if (usedpages > UINT64_MAX - (uint64_t)vm.paging)
 		return;
-	usedpages += (unsigned long long)vm.paging;
+	usedpages += (uint64_t)vm.paging;
 
 	if (usedpages > physpages)
 		return;
 #else
-	if ((unsigned long long)vm.free > physpages)
+	if ((uint64_t)vm.free > physpages)
 		return;
-
-	usedpages = physpages - (unsigned long long)vm.free;
+	usedpages = physpages - (uint64_t)vm.free;
 #endif
 
-	if (physpages > ULLONG_MAX / pagesize ||
-	    usedpages > ULLONG_MAX / pagesize)
+	if (physpages > UINT64_MAX / pagesize ||
+	    usedpages > UINT64_MAX / pagesize)
 		return;
 
 	total = physpages * pagesize;
@@ -874,9 +871,9 @@ get_memory(void)
 	if (total == 0)
 		return;
 
-	cpr("RAM", OS_COLOR, "%llu MB / %llu MB (%.2f%%)",
-	    used / (1024ULL * 1024ULL),
-	    total / (1024ULL * 1024ULL),
+	cpr("RAM", OS_COLOR, "%" PRIu64 " MB / %" PRIu64 " MB (%.2f%%)",
+	    used / (1024 * 1024),
+	    total / (1024 * 1024),
 	    (double)used / total * 100);
 }
 
@@ -1142,16 +1139,16 @@ main(int argc, char **argv)
 			else if (strcmp(optarg, "left") != 0)
 				errx(1, "invalid alignment: %s", optarg);
 			break;
-                case 'c':
-                        label_c = get_color(optarg);
-                        color_flag = 1;
-                        break;
+		case 'c':
+			label_c = get_color(optarg);
+			color_flag = 1;
+			break;
 		case 'i':
 			preferred_if = optarg;
 			break;
                 case 'm':
-                        mountpoint = optarg;
-                        break;
+			mountpoint = optarg;
+			break;
 		case 'p':
 			flags = parse_print_list(optarg);
 			break;
