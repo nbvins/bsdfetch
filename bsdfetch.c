@@ -1142,9 +1142,13 @@ main(int argc, char **argv)
 			color_flag = 1;
 			break;
 		case 'i':
+			if (*optarg == '\0')
+				errx(1, "empty interface name");
 			preferred_if = optarg;
 			break;
-                case 'm':
+		case 'm':
+			if (*optarg == '\0')
+				errx(1, "empty mountpoint");
 			mountpoint = optarg;
 			break;
 		case 'p':
