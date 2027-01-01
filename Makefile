@@ -7,7 +7,7 @@ MANDIR	?= $(PREFIX)/man
 
 INSTALL		?= install
 INSTALL_PROGRAM	?= $(INSTALL) -m 755
-INSTALL_MAN	?= $(INSTALL) -m644
+INSTALL_MAN	?= $(INSTALL) -m 644
 
 PROG 	= bsdfetch
 SRCS 	= bsdfetch.c
@@ -23,10 +23,10 @@ OBJS    = $(SRCS:.c=.o)
 all: $(PROG)
 
 $(PROG): $(OBJS)
-	$(CC) -o $@ $(OBJS) $(LDFLAGS) $(LIBS)
+	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LDFLAGS)
 
 .c.o:
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 install: install-bin install-man
 
@@ -45,5 +45,5 @@ uninstall:
 clean:
 	rm -f $(PROG) $(OBJS)
 
-.PHONY: all install install-bin install-man 
+.PHONY: all install install-bin install-man
 .PHONY: uninstall clean
