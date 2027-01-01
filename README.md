@@ -67,7 +67,8 @@ bsdfetch is also available through:
 
 ## Screenshot
 
-<img width="478" height="254" alt="bsdfetch" src="https://github.com/user-attachments/assets/0ac3f2a2-ec49-42a4-95c9-3530390ac21f" />
+<img width="470" height="270" alt="2027-01-01-200232_470x270_scrot" src="https://github.com/user-attachments/assets/6b906934-16fd-41e8-b98a-db9ad7f1d2d1" />
+
 
 ## History
 
