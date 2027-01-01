@@ -44,11 +44,11 @@ Display selected information:
 
     $ bsdfetch -p sysinfo,cpu,memory
 
-Disable coloured output:
+Disable coloured output and use right-aligned labels:
 
-    $ bsdfetch -n
+    $ bsdfetch -n -a right
 
-Display information without the user and hostname header:
+Display information without the user/hostname header:
 
     $ bsdfetch -H
 
@@ -67,8 +67,7 @@ bsdfetch is also available through:
 
 ## Screenshot
 
-<img width="470" height="270" alt="2027-01-01-200232_470x270_scrot" src="https://github.com/user-attachments/assets/6b906934-16fd-41e8-b98a-db9ad7f1d2d1" />
-
+<img width="478" height="286" alt="2027-01-01-210150_478x286_scrot" src="https://github.com/user-attachments/assets/ed253143-9c7e-4b30-bf5b-f4cf8feff198" />
 
 ## History
 
