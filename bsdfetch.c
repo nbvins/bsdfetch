@@ -102,12 +102,12 @@ cpr(const char *fld, const char *clr, const char *fmt, ...)
 	va_list ap;
 
 	if (color_flag)
-		printf("%s", label_c != NULL ? label_c : clr);
+		fputs(label_c != NULL ? label_c : clr, stdout);
 
 	printf(align_right ? "%*s" : "%-*s", LABEL_WIDTH, fld);
 	if (color_flag)
-		printf("%s", CEND);
-	printf(": ");
+		fputs(CEND, stdout);
+	fputs(": ", stdout);
 
 	va_start(ap, fmt);
 	vprintf(fmt, ap);
@@ -119,10 +119,11 @@ cpr(const char *fld, const char *clr, const char *fmt, ...)
 static void
 print_arrow(void)
 {
+	printf("%*s", LABEL_WIDTH + 2, "");
 	if (color_flag)
-		printf("%*s" BLUE "-> " CEND, LABEL_WIDTH + 2, "");
+		fputs(BLUE "-> " CEND, stdout);
 	else
-		printf("%*s-> ", LABEL_WIDTH + 2, "");
+		fputs("-> ", stdout);
 }
 
 /* Squeeze adjacent spaces and tabs into a single space. */
